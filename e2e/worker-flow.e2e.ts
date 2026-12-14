@@ -13,6 +13,15 @@ async function checkinCodeOf(page: Page, title: string): Promise<string> {
   return code ?? ''
 }
 
+// 絞り込みの枠を開いて条件を変え、「n 件を見る」で閉じる
+async function changeFilter(page: Page, change: () => Promise<unknown>): Promise<void> {
+  await page.getByRole('button', { name: /絞り込み/ }).click()
+  await expect(page.getByRole('dialog', { name: '絞り込み' })).toBeVisible()
+  await change()
+  await page.getByRole('button', { name: /件を見る/ }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
 async function applyTo(page: Page, title: RegExp): Promise<void> {
   await page.goto('/')
   await page.getByRole('link', { name: title }).click()
@@ -28,9 +37,14 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
 
   // ランク B のお試しワーカーには、ランク A・S の案件が「解放」待ちとして見える
   await expect(page.getByText('ランク A 以上で解放')).toBeVisible()
+  await page.getByRole('button', { name: /絞り込み/ }).click()
   await page.getByLabel('今のランクで出撃できるものだけ').check()
+  await expect(page.getByRole('button', { name: '4 件を見る' })).toBeVisible()
+  await shot(page, '02-search-filter-sheet')
+  await page.getByRole('button', { name: '4 件を見る' }).click()
   await expect(page.getByText('ランク A 以上で解放')).toHaveCount(0)
   await expect(page.getByText('（絞り込み中）')).toBeVisible()
+  await expect(page.getByRole('button', { name: '絞り込み（1）' })).toBeVisible()
   await shot(page, '02-search-filtered')
 
   await page.getByRole('link', { name: /客室清掃 12 室/ }).click()
@@ -103,8 +117,11 @@ test('途中で終えて退勤すると、働いた時間のぶんの額にな�
 test('ランクが足りない案件は出撃ボタンを押せない', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('link', { name: /大浴場の深夜清掃/ }).click()
-  await expect(page.getByRole('button', { name: 'ランクが足りません' })).toBeDisabled()
+  // 押せないボタンは置かず、理由と次にできることを出す
+  await expect(page.getByText('ランクが足りないため出撃できません')).toBeVisible()
   await expect(page.getByText('あなたのランクは B です')).toBeVisible()
+  await expect(page.getByRole('button', { name: /出撃する/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'ほかのミッションを探す' })).toBeVisible()
   await shot(page, '12-mission-locked')
 })
 
@@ -153,9 +170,9 @@ test('地図を開いて、金額の札から詳細へ進める', async ({ page 
   await shot(page, '17-search-map')
 
   // 「近さ」で地図の範囲を選ぶだけで、地図に表示している範囲で絞り込まれる
-  await page.getByLabel('近さ').selectOption('map')
+  await changeFilter(page, () => page.getByLabel('近さ').selectOption('map'))
   await expect(page.getByText('（絞り込み中）')).toBeVisible()
-  await page.getByLabel('近さ').selectOption('')
+  await changeFilter(page, () => page.getByLabel('近さ').selectOption(''))
 
   // 複数ある場所の札を押すと、その場所の案件だけに絞られる
   await hotel.dispatchEvent('click')
@@ -164,7 +181,7 @@ test('地図を開いて、金額の札から詳細へ進める', async ({ page 
   await expect(page.getByRole('link', { name: /オフィス定期清掃/ })).toHaveCount(0)
 
   // 範囲の絞り込みを外すと、ほかの札が戻る
-  await page.getByLabel('近さ').selectOption('')
+  await changeFilter(page, () => page.getByLabel('近さ').selectOption(''))
 
   // 1 件の札を押すと詳細が開く
   await office.dispatchEvent('click')
@@ -180,7 +197,7 @@ test.describe('現在地からの距離で絞り込む', () => {
     await page.goto('/')
     await expect(page.getByRole('link', { name: /客室清掃 12 室/ })).toBeVisible()
 
-    await page.getByLabel('近さ').selectOption('near1')
+    await changeFilter(page, () => page.getByLabel('近さ').selectOption('near1'))
 
     await expect(page.getByRole('link', { name: /オフィス定期清掃/ })).toBeVisible()
     await expect(page.getByRole('link', { name: /客室清掃 12 室/ })).toHaveCount(0)

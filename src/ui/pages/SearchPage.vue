@@ -4,8 +4,11 @@ import { useRouter } from 'vue-router'
 import type { GeoBounds, GeoPoint } from '@/domain/geo'
 import { meetsRank } from '@/domain/rank'
 import { api } from '../api/client'
+import AppIcon from '../components/AppIcon.vue'
+import ChoiceSheet from '../components/ChoiceSheet.vue'
 import MissionCard from '../components/MissionCard.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PrimaryButton from '../components/PrimaryButton.vue'
 import RankBadge from '../components/RankBadge.vue'
 import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
@@ -37,6 +40,7 @@ const now = useNow(30_000)
 const router = useRouter()
 
 const showMap = ref(false)
+const showFilter = ref(false)
 const here = ref<GeoPoint | null>(null)
 const locating = ref(false)
 const locationError = ref<string | null>(null)
@@ -64,6 +68,12 @@ const lockedIds = computed(() => {
   const rank = me.data.value?.rank
   return rank ? missions.value.filter((m) => !meetsRank(rank, m.requiredRank)).map((m) => m.id) : []
 })
+// 効いている条件の数（ボタンに出す）
+const activeCount = computed(
+  () =>
+    [filter.area, filter.minRewardYen, filter.maxWalkMinutes, filter.range].filter((v) => v !== '')
+      .length + (filter.onlyApplicable ? 1 : 0),
+)
 const filtering = computed(
   () =>
     filter.area !== '' ||
@@ -168,57 +178,78 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageHeader code="Mission scan" title="ミッションを探す">
-    <RankBadge v-if="me.data.value" :rank="me.data.value.rank" />
+  <PageHeader title="ミッションを探す">
+    <p v-if="me.data.value" class="myrank">あなたは <RankBadge :rank="me.data.value.rank" /></p>
   </PageHeader>
 
-  <form class="filter" aria-label="絞り込み" @submit.prevent>
-    <label class="filter__field">
-      <span class="filter__label">エリア</span>
-      <select v-model="filter.area" class="filter__select">
-        <option value="">すべて</option>
-        <option v-for="area in knownAreas" :key="area" :value="area">{{ area }}</option>
-      </select>
-    </label>
-    <label class="filter__field">
-      <span class="filter__label">報酬</span>
-      <select v-model="filter.minRewardYen" class="filter__select">
-        <option value="">指定なし</option>
-        <option value="5000">5,000 円〜</option>
-        <option value="8000">8,000 円〜</option>
-        <option value="12000">12,000 円〜</option>
-      </select>
-    </label>
-    <label class="filter__field">
-      <span class="filter__label">駅から</span>
-      <select v-model="filter.maxWalkMinutes" class="filter__select">
-        <option value="">指定なし</option>
-        <option value="5">徒歩 5 分以内</option>
-        <option value="10">徒歩 10 分以内</option>
-      </select>
-    </label>
-    <label class="filter__field filter__field--wide">
-      <span class="filter__label">近さ</span>
-      <select v-model="filter.range" class="filter__select" :disabled="locating">
-        <option value="">指定なし</option>
-        <option value="near1">現在地から 1 km 以内</option>
-        <option value="near3">現在地から 3 km 以内</option>
-        <option value="near5">現在地から 5 km 以内</option>
-        <option value="map">地図に表示している範囲</option>
-      </select>
-    </label>
-    <button type="button" class="filter__map" :aria-pressed="showMap" @click="showMap = !showMap">
-      {{ showMap ? '地図を閉じる' : '地図で探す' }}
+  <div class="bar">
+    <button
+      type="button"
+      class="bar__button"
+      :class="{ 'bar__button--on': filtering }"
+      @click="showFilter = true"
+    >
+      <AppIcon name="filter" />
+      <span>絞り込み{{ activeCount > 0 ? `（${activeCount}）` : '' }}</span>
     </button>
-    <p v-if="locating" class="filter__msg" role="status">現在地を確認しています</p>
-    <p v-if="locationError" class="filter__msg filter__msg--warn" role="alert">
-      {{ locationError }}
-    </p>
-    <label class="filter__toggle">
-      <input v-model="filter.onlyApplicable" type="checkbox" class="filter__check" />
-      <span>今のランクで出撃できるものだけ</span>
-    </label>
-  </form>
+    <button
+      type="button"
+      class="bar__button"
+      :class="{ 'bar__button--on': showMap }"
+      :aria-pressed="showMap"
+      @click="showMap = !showMap"
+    >
+      <AppIcon name="map" />
+      <span>{{ showMap ? '地図を閉じる' : '地図で探す' }}</span>
+    </button>
+  </div>
+  <p v-if="locationError" class="notice" role="alert">{{ locationError }}</p>
+
+  <ChoiceSheet v-if="showFilter" title="絞り込み" @close="showFilter = false">
+    <form class="filter" aria-label="絞り込み" @submit.prevent>
+      <label class="filter__field">
+        <span class="filter__label">エリア</span>
+        <select v-model="filter.area" class="filter__select">
+          <option value="">すべて</option>
+          <option v-for="area in knownAreas" :key="area" :value="area">{{ area }}</option>
+        </select>
+      </label>
+      <label class="filter__field">
+        <span class="filter__label">報酬</span>
+        <select v-model="filter.minRewardYen" class="filter__select">
+          <option value="">指定なし</option>
+          <option value="5000">5,000 円〜</option>
+          <option value="8000">8,000 円〜</option>
+          <option value="12000">12,000 円〜</option>
+        </select>
+      </label>
+      <label class="filter__field">
+        <span class="filter__label">駅から</span>
+        <select v-model="filter.maxWalkMinutes" class="filter__select">
+          <option value="">指定なし</option>
+          <option value="5">徒歩 5 分以内</option>
+          <option value="10">徒歩 10 分以内</option>
+        </select>
+      </label>
+      <label class="filter__field filter__field--wide">
+        <span class="filter__label">近さ</span>
+        <select v-model="filter.range" class="filter__select" :disabled="locating">
+          <option value="">指定なし</option>
+          <option value="near1">現在地から 1 km 以内</option>
+          <option value="near3">現在地から 3 km 以内</option>
+          <option value="near5">現在地から 5 km 以内</option>
+          <option value="map">地図に表示している範囲</option>
+        </select>
+      </label>
+      <p v-if="locating" class="filter__msg" role="status">現在地を確認しています</p>
+      <label class="filter__toggle">
+        <input v-model="filter.onlyApplicable" type="checkbox" class="filter__check" />
+        <span>今のランクで出撃できるものだけ</span>
+      </label>
+    </form>
+    <PrimaryButton @click="showFilter = false">{{ missions.length }} 件を見る</PrimaryButton>
+    <button v-if="filtering" type="button" class="reset" @click="reset">条件をリセット</button>
+  </ChoiceSheet>
 
   <section v-if="showMap" class="mapbox" aria-label="地図で探す">
     <p v-if="mapFailed" class="mapbox__failed" role="alert">
@@ -283,14 +314,50 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.myrank {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.bar__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+/* 条件が効いている・地図が開いているあいだは灰色の面にして、状態を示す */
+.bar__button--on {
+  background: var(--bg-inset);
+  border-color: var(--line-strong);
+}
+
+.notice {
+  margin-top: var(--space-2);
+  font-size: 14px;
+  color: var(--warn);
+}
+
 .filter {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-  padding: var(--space-3);
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
 }
 
 .filter__field {
@@ -301,7 +368,7 @@ onMounted(() => {
 }
 
 .filter__field--wide {
-  grid-column: span 2;
+  grid-column: 1 / -1;
 }
 
 .filter__label {
@@ -320,32 +387,10 @@ onMounted(() => {
   border-radius: var(--radius);
 }
 
-.filter__map {
-  align-self: end;
-  height: var(--tap-min);
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--accent);
-  background: transparent;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-}
-
-/* 開いているあいだは灰色の面にする（塗りは次に押す「この範囲で探す」だけにする） */
-.filter__map[aria-pressed='true'] {
-  color: var(--accent);
-  background: var(--bg-inset);
-  border-color: var(--line-strong);
-}
-
 .filter__msg {
   grid-column: 1 / -1;
   font-size: 13px;
   color: var(--text-dim);
-}
-
-.filter__msg--warn {
-  color: var(--warn);
 }
 
 .filter__toggle {
@@ -423,7 +468,6 @@ onMounted(() => {
 }
 
 .count__num {
-  font-family: var(--font-hud);
   font-size: 18px;
   font-weight: 700;
   color: var(--accent);
@@ -436,6 +480,7 @@ onMounted(() => {
 }
 
 .reset {
+  width: 100%;
   min-height: var(--tap-min);
   padding: 0 var(--space-5);
   color: var(--accent);

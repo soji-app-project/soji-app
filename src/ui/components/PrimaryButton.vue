@@ -8,7 +8,7 @@ withDefaults(
 <template>
   <button :type="type" class="primary" :disabled="disabled || busy" :aria-busy="busy">
     <span class="primary__label"><slot /></span>
-    <span v-if="sub" class="primary__sub hud">{{ sub }}</span>
+    <span v-if="sub" class="primary__sub">{{ sub }}</span>
   </button>
 </template>
 
@@ -24,14 +24,7 @@ withDefaults(
   color: var(--accent-ink);
   background: var(--accent);
   border: 0;
-  clip-path: polygon(
-    14px 0,
-    100% 0,
-    100% calc(100% - 14px),
-    calc(100% - 14px) 100%,
-    0 100%,
-    0 14px
-  );
+  border-radius: var(--radius);
   transition: transform 0.08s ease;
 }
 
@@ -48,7 +41,6 @@ withDefaults(
 .primary__label {
   font-size: 18px;
   font-weight: 800;
-  letter-spacing: 0.08em;
 }
 
 .primary__sub {

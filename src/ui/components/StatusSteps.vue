@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { AssignmentDto } from '@/contract/api'
 
+// どこまで進んだかを 4 つの点で示す（済んだ点は塗り＋チェック、いまの点は大きく、先の点は白抜き）
 const props = defineProps<{ status: AssignmentDto['status'] }>()
 
 const STEPS = [
@@ -23,7 +24,11 @@ const current = computed(() => STEPS.findIndex((s) => s.key === props.status))
       :class="{ 'steps__item--done': i <= current, 'steps__item--now': i === current }"
       :aria-current="i === current ? 'step' : undefined"
     >
-      <span class="steps__dot" aria-hidden="true" />
+      <span class="steps__mark" aria-hidden="true">
+        <span class="steps__dot">
+          <svg v-if="i < current" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6l4.6-5" /></svg>
+        </span>
+      </span>
       <span class="steps__label">{{ step.label }}</span>
     </li>
   </ol>
@@ -43,16 +48,25 @@ const current = computed(() => STEPS.findIndex((s) => s.key === props.status))
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   font-size: 13px;
   color: var(--text-dim);
+}
+
+/* 点の大きさが変わっても、線と文字の位置が動かないよう、点は決まった高さの枠に入れる */
+.steps__mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: 24px;
 }
 
 /* 点と点をつなぐ線 */
 .steps__item + .steps__item::before {
   content: '';
   position: absolute;
-  top: 5px;
+  top: 11px;
   right: 50%;
   width: 100%;
   height: 2px;
@@ -64,13 +78,23 @@ const current = computed(() => STEPS.findIndex((s) => s.key === props.status))
 }
 
 .steps__dot {
-  position: relative;
-  z-index: 1;
-  width: 12px;
-  height: 12px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
   background: var(--bg-raised);
   border: 2px solid var(--line-strong);
-  transform: rotate(45deg);
+  border-radius: 50%;
+}
+
+.steps__dot svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: var(--accent-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .steps__item--done .steps__dot {
@@ -79,13 +103,11 @@ const current = computed(() => STEPS.findIndex((s) => s.key === props.status))
 }
 
 .steps__item--now .steps__dot {
-  /* 現在地は一回り大きくし、外側に輪を付ける */
-  width: 16px;
-  height: 16px;
-  margin-top: -2px;
+  width: 22px;
+  height: 22px;
   box-shadow:
-    0 0 0 3px var(--bg-raised),
-    0 0 0 5px var(--accent);
+    inset 0 0 0 3px var(--bg-raised),
+    0 0 0 0 transparent;
 }
 
 .steps__item--now {

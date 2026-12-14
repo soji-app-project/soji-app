@@ -23,10 +23,7 @@ const isSite = computed(() => route.meta.theme === 'site')
 .cockpit {
   min-height: 100dvh;
   color: var(--text);
-  background:
-    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 32px,
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 100%,
-    var(--bg);
+  background: var(--bg);
 }
 
 .cockpit__main {

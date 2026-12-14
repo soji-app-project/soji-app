@@ -16,13 +16,6 @@ defineProps<{ to: string }>()
   font-weight: 800;
   color: var(--accent-ink);
   background: var(--accent);
-  clip-path: polygon(
-    10px 0,
-    100% 0,
-    100% calc(100% - 10px),
-    calc(100% - 10px) 100%,
-    0 100%,
-    0 10px
-  );
+  border-radius: var(--radius);
 }
 </style>

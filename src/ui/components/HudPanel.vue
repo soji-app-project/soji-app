@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// 内容をひとまとまりに囲む面
+// - default: ふつうのまとまり
+// - accent: いま操作する対象（濃い紺の枠）
+// - dim: 終わった・取り消したもの（灰色の面）
 defineProps<{ tone?: 'default' | 'accent' | 'dim' }>()
 </script>
 
@@ -10,45 +14,14 @@ defineProps<{ tone?: 'default' | 'accent' | 'dim' }>()
 
 <style scoped>
 .panel {
-  position: relative;
   padding: var(--space-4);
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 
-/* 左上と右下の角に照準の印を付ける */
-.panel::before,
-.panel::after {
-  content: '';
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--line-strong);
-  pointer-events: none;
-}
-
-.panel::before {
-  top: -1px;
-  left: -1px;
-  border-right: 0;
-  border-bottom: 0;
-}
-
-.panel::after {
-  right: -1px;
-  bottom: -1px;
-  border-left: 0;
-  border-top: 0;
-}
-
 .panel--accent {
-  border-color: var(--line-strong);
-}
-
-.panel--accent::before,
-.panel--accent::after {
-  border-color: var(--accent);
+  border: 2px solid var(--accent);
 }
 
 .panel--dim {

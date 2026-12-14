@@ -6,8 +6,7 @@ defineEmits<{ retry: [] }>()
 <template>
   <div v-if="loading" class="state" role="status">
     <span class="state__pulse" aria-hidden="true" />
-    <span class="hud">Loading</span>
-    <span class="sr-only">読み込み中</span>
+    <span>読み込み中</span>
   </div>
   <div v-else-if="error" class="state state--error" role="alert">
     <p>{{ error }}</p>

@@ -55,10 +55,9 @@ a {
   outline-offset: 2px;
 }
 
-.hud {
-  font-family: var(--font-hud);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+/* 桁をそろえて読ませる数字（時刻・金額） */
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 .sr-only {

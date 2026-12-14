@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 画面の下から出る確認の枠（選択肢のボタンは呼び出し側が中に置く）
-defineProps<{ code: string; title: string }>()
+defineProps<{ title: string }>()
 defineEmits<{ close: [] }>()
 </script>
 
@@ -8,10 +8,7 @@ defineEmits<{ close: [] }>()
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
     <div class="sheet__body">
       <div class="sheet__head">
-        <div>
-          <p class="hud sheet__code">{{ code }}</p>
-          <h2 id="sheet-title" class="sheet__title">{{ title }}</h2>
-        </div>
+        <h2 id="sheet-title" class="sheet__title">{{ title }}</h2>
         <button type="button" class="sheet__close" @click="$emit('close')">閉じる</button>
       </div>
       <div class="sheet__content"><slot /></div>
@@ -42,14 +39,9 @@ defineEmits<{ close: [] }>()
 
 .sheet__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-.sheet__code {
-  font-size: 11px;
-  color: var(--accent);
 }
 
 .sheet__title {

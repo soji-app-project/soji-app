@@ -472,8 +472,9 @@ onBeforeUnmount(() => clearInterval(timer))
 
 .review {
   padding: var(--space-5);
-  background: var(--attention-bg);
-  border: 3px solid var(--attention-line);
+  background: var(--bg);
+  /* いま操作する対象の枠は紺にする（赤は件数の 1 か所だけ） */
+  border: 3px solid var(--accent);
   border-radius: 10px;
 }
 
@@ -578,7 +579,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .mission,
 .qr {
   padding: var(--space-5);
-  border: 2px solid var(--line-strong);
+  border: 2px solid var(--line);
   border-radius: 10px;
   break-inside: avoid;
 }
@@ -639,9 +640,8 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 
 .status--completed {
+  font-weight: 700;
   color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 4px;
 }
 
 .status--approved {
@@ -676,10 +676,10 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 
 .qr__code {
-  font-family: var(--font-hud);
   font-size: 2.2em;
   font-weight: 700;
   letter-spacing: 0.2em;
+  font-family: var(--font-code);
 }
 
 @media (max-width: 560px) {

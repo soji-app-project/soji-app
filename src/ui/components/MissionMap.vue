@@ -194,7 +194,6 @@ onBeforeUnmount(() => {
 .map-pin {
   min-height: 40px;
   padding: 4px 12px;
-  font-family: var(--font-hud);
   font-size: 15px;
   font-weight: 700;
   line-height: 1.2;

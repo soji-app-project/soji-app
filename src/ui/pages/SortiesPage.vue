@@ -147,7 +147,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <PageHeader code="Sortie log" title="ミッション" />
+  <PageHeader title="ミッション" />
 
   <StateBlock
     :loading="list.loading.value && items.length === 0"
@@ -176,7 +176,7 @@ onMounted(async () => {
       >
         <p class="sortie__when">
           {{ formatDay(item.mission.startsAt) }}
-          <span class="hud">{{ formatTimeRange(item.mission.startsAt, item.mission.endsAt) }}</span>
+          <span class="num">{{ formatTimeRange(item.mission.startsAt, item.mission.endsAt) }}</span>
         </p>
         <h2 class="sortie__title">{{ item.mission.title }}</h2>
         <p class="sortie__company">{{ item.mission.companyName }}・{{ item.mission.siteName }}</p>
@@ -199,7 +199,7 @@ onMounted(async () => {
           <StatusSteps class="sortie__steps" :status="item.assignment.status" />
 
           <template v-if="item.assignment.status === 'applied'">
-            <PrimaryButton sub="Scan QR" @click="openScanner(item.assignment.id)">
+            <PrimaryButton @click="openScanner(item.assignment.id)">
               到着して QR を読み取る
             </PrimaryButton>
             <div class="sortie__links">
@@ -223,7 +223,6 @@ onMounted(async () => {
           </template>
           <PrimaryButton
             v-else-if="item.assignment.status === 'working'"
-            sub="Finish"
             @click="openLeaving(item.assignment.id)"
           >
             作業を終えて退勤する
@@ -262,12 +261,7 @@ onMounted(async () => {
     @close="scanningId = null"
   />
 
-  <ChoiceSheet
-    v-if="leaving"
-    code="Finish"
-    title="作業はどこまで終わりましたか"
-    @close="leavingId = null"
-  >
+  <ChoiceSheet v-if="leaving" title="作業はどこまで終わりましたか" @close="leavingId = null">
     <p class="sheet__lead">{{ leaving.mission.title }}</p>
     <p v-if="sheetError" class="sheet__error" role="alert">{{ sheetError }}</p>
     <PrimaryButton
@@ -293,12 +287,7 @@ onMounted(async () => {
     </p>
   </ChoiceSheet>
 
-  <ChoiceSheet
-    v-if="cancelling"
-    code="Abort"
-    title="出撃を取り消しますか"
-    @close="cancellingId = null"
-  >
+  <ChoiceSheet v-if="cancelling" title="出撃を取り消しますか" @close="cancellingId = null">
     <p class="sheet__lead">{{ cancelling.mission.title }}</p>
     <p v-if="cancelling.cancelKindNow === 'free'" class="sheet__note sheet__note--strong">
       開始の 24 時間前までなので、記録に残らず取り消せます。
@@ -337,10 +326,9 @@ onMounted(async () => {
   color: var(--text-dim);
 }
 
-.sortie__when .hud {
+.sortie__when .num {
   margin-left: var(--space-2);
   color: var(--text);
-  letter-spacing: 0.04em;
 }
 
 .sortie__title {
@@ -413,8 +401,7 @@ onMounted(async () => {
   padding: var(--space-3);
   font-size: 14px;
   text-align: center;
-  background: var(--bg);
-  border: 1px solid var(--line-strong);
+  background: var(--bg-inset);
   border-radius: var(--radius);
 }
 
@@ -441,7 +428,6 @@ onMounted(async () => {
 }
 
 .sortie__reward {
-  font-family: var(--font-hud);
   font-size: 26px;
   font-weight: 700;
   color: var(--reward);

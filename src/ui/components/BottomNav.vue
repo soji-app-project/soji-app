@@ -1,27 +1,17 @@
 <script setup lang="ts">
+import AppIcon from './AppIcon.vue'
+
 const items = [
-  {
-    to: '/',
-    label: '探す',
-    icon: 'M11 4a7 7 0 1 0 4.2 12.6l4.1 4.1 1.4-1.4-4.1-4.1A7 7 0 0 0 11 4Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z',
-  },
-  {
-    to: '/sorties',
-    label: 'ミッション',
-    icon: 'M12 2 4 20l8-4 8 4L12 2Zm0 5.2 4.3 9.6-4.3-2.1-4.3 2.1L12 7.2Z',
-  },
-  {
-    to: '/profile',
-    label: 'プロフ',
-    icon: 'M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 11c4.4 0 8 2.2 8 5v2H4v-2c0-2.8 3.6-5 8-5Z',
-  },
-]
+  { to: '/', label: '探す', icon: 'search' },
+  { to: '/sorties', label: 'ミッション', icon: 'list' },
+  { to: '/profile', label: 'プロフ', icon: 'person' },
+] as const
 </script>
 
 <template>
   <nav class="nav" aria-label="メインメニュー">
     <RouterLink v-for="item in items" :key="item.to" :to="item.to" class="nav__item">
-      <svg class="nav__icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg>
+      <AppIcon :name="item.icon" class="nav__icon" />
       <span class="nav__label">{{ item.label }}</span>
     </RouterLink>
   </nav>
@@ -57,10 +47,9 @@ const items = [
 .nav__icon {
   width: 24px;
   height: 24px;
-  fill: currentColor;
 }
 
-/* 探す（/）は完全一致のときだけ、ほかは配下のページでも光らせる */
+/* 探す（/）は完全一致のときだけ、ほかは配下のページでも現在地として示す */
 .nav__item.router-link-exact-active,
 .nav__item.router-link-active:not([href='/']) {
   color: var(--accent);

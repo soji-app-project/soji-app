@@ -39,6 +39,7 @@ npm run e2e     # ブラウザでの通しテスト（初回だけ npx playwrigh
 - `docs/ARCHITECTURE.md` — 技術スタック、レイヤー、いまの割り切り
 - `docs/RULES.md` — 業務のルール（応募・取り消し・退勤と支払う額・企業の確認）
 - `docs/MAP.md` — 地図の方針（無料の構成と、Google Maps に切り替える条件）
+- `docs/DESIGN.md` — 見た目の決まり（機能に従わせる・飾りを置かない・理解を助ける手がかり）
 - `docs/COLOR.md` — 色の使い方の決まり
 - `docs/TESTING.md` — テストの方針
 - `docs/REVIEW.md` — レビューの方針（コード・テスト・見た目）

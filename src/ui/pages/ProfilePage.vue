@@ -13,7 +13,7 @@ onMounted(() => void me.run())
 </script>
 
 <template>
-  <PageHeader code="Digital ID" title="プロフィール" />
+  <PageHeader title="プロフィール" />
 
   <StateBlock
     :loading="me.loading.value && !me.data.value"
@@ -22,13 +22,12 @@ onMounted(() => void me.run())
   />
 
   <template v-if="me.data.value">
-    <HudPanel tone="accent">
+    <HudPanel>
       <div class="id">
         <RankBadge :rank="me.data.value.rank" size="lg" />
         <div class="id__text">
-          <p class="hud id__label">Pilot</p>
           <p class="id__name">{{ me.data.value.name }}</p>
-          <p class="hud id__no">ID {{ me.data.value.id.slice(0, 8) }}</p>
+          <p class="id__no">ID {{ me.data.value.id.slice(0, 8) }}</p>
         </div>
       </div>
     </HudPanel>
@@ -114,7 +113,6 @@ onMounted(() => void me.run())
 }
 
 .stats__value {
-  font-family: var(--font-hud);
   font-size: 28px;
   font-weight: 700;
   line-height: 1.3;

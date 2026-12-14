@@ -72,10 +72,7 @@ function submitManual(): void {
   <div class="scan" role="dialog" aria-modal="true" aria-labelledby="scan-title">
     <div class="scan__body">
       <div class="scan__head">
-        <div>
-          <p class="hud scan__code">Arrival check</p>
-          <h2 id="scan-title" class="scan__title">現場の QR を読み取る</h2>
-        </div>
+        <h2 id="scan-title" class="scan__title">現場の QR を読み取る</h2>
         <button type="button" class="scan__close" @click="emit('close')">閉じる</button>
       </div>
 
@@ -93,7 +90,7 @@ function submitManual(): void {
         <input
           id="scan-code"
           v-model="manual"
-          class="scan__input hud"
+          class="scan__input"
           :class="{ 'scan__input--error': error }"
           :aria-invalid="error ? 'true' : undefined"
           autocomplete="off"
@@ -134,14 +131,9 @@ function submitManual(): void {
 
 .scan__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-.scan__code {
-  font-size: 11px;
-  color: var(--accent);
 }
 
 .scan__title {
@@ -224,6 +216,8 @@ function submitManual(): void {
   background: var(--bg);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
+  font-family: var(--font-code);
+  letter-spacing: 0.12em;
 }
 
 .scan__input--error {

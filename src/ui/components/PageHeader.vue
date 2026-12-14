@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ code: string; title: string; back?: boolean }>()
+defineProps<{ title: string; back?: boolean }>()
 </script>
 
 <template>
@@ -9,10 +9,7 @@ defineProps<{ code: string; title: string; back?: boolean }>()
         <path d="M15 4 7 12l8 8 1.4-1.4L9.8 12l6.6-6.6z" />
       </svg>
     </RouterLink>
-    <div>
-      <p class="head__code hud">{{ code }}</p>
-      <h1 class="head__title">{{ title }}</h1>
-    </div>
+    <h1 class="head__title">{{ title }}</h1>
     <div class="head__side"><slot /></div>
   </header>
 </template>
@@ -22,6 +19,7 @@ defineProps<{ code: string; title: string; back?: boolean }>()
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-height: var(--tap-min);
   margin-bottom: var(--space-4);
 }
 
@@ -37,12 +35,7 @@ defineProps<{ code: string; title: string; back?: boolean }>()
 .head__back svg {
   width: 24px;
   height: 24px;
-  fill: var(--text);
-}
-
-.head__code {
-  font-size: 11px;
-  color: var(--accent);
+  fill: var(--accent);
 }
 
 .head__title {

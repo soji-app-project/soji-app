@@ -22,9 +22,9 @@ const BLOCKED_LABEL: Record<ApplyErrorCode, string> = {
   CLOSED: '受付は終了しました',
   ALREADY_APPLIED: '出撃登録済み',
   WITHDRAWN: '取り消したミッションです',
-  TIME_OVERLAP: '時間が重なっています',
-  RANK_TOO_LOW: 'ランクが足りません',
-  FULL: '満員です',
+  TIME_OVERLAP: '時間が重なるため出撃できません',
+  RANK_TOO_LOW: 'ランクが足りないため出撃できません',
+  FULL: '満員のため出撃できません',
 }
 
 const mission = computed(() => detail.data.value?.mission ?? null)
@@ -55,7 +55,7 @@ onMounted(() => void detail.run())
 </script>
 
 <template>
-  <PageHeader code="Mission brief" title="ミッション詳細" back />
+  <PageHeader title="ミッション詳細" back />
 
   <StateBlock
     :loading="detail.loading.value && !mission"
@@ -64,15 +64,30 @@ onMounted(() => void detail.run())
   />
 
   <template v-if="mission">
-    <HudPanel tone="accent">
+    <!-- 応募後は、結果と次の操作を最初に見せる -->
+    <HudPanel v-if="myStatus" tone="accent" class="result">
+      <template v-if="myStatus === 'applied'">
+        <p class="launch__done">出撃登録が完了しました</p>
+        <p class="launch__hint">当日は現場の QR を読み取ると作業を開始できます。</p>
+      </template>
+      <p v-else-if="myStatus === 'cancelled'" class="launch__hint">
+        このミッションは取り消し済みです。応募し直すことはできません。
+      </p>
+      <p v-else-if="myStatus === 'no_show'" class="launch__hint">
+        このミッションは到着の記録が無いまま終了しました。
+      </p>
+      <p v-else class="launch__done">このミッションには出撃済みです</p>
+      <NextLink to="/sorties" class="launch__link">ミッション一覧で確認する</NextLink>
+    </HudPanel>
+    <HudPanel>
       <div class="brief__top">
         <RankBadge :rank="mission.requiredRank" />
-        <span class="brief__rank">ランク {{ mission.requiredRank }} 以上</span>
+        <span class="brief__rank">以上のワーカーが出撃できます</span>
       </div>
       <h2 class="brief__title">{{ mission.title }}</h2>
       <p class="brief__company">{{ mission.companyName }}・{{ mission.siteName }}</p>
       <div class="brief__reward">
-        <span class="hud brief__reward-label">Reward</span>
+        <span class="brief__reward-label">報酬</span>
         <span class="brief__reward-value">{{ formatYen(mission.rewardYen) }}</span>
       </div>
     </HudPanel>
@@ -82,7 +97,7 @@ onMounted(() => void detail.run())
         <dt>日時</dt>
         <dd>
           {{ formatDay(mission.startsAt) }}
-          <span class="hud facts__time">{{
+          <span class="num facts__time">{{
             formatTimeRange(mission.startsAt, mission.endsAt)
           }}</span>
         </dd>
@@ -112,38 +127,23 @@ onMounted(() => void detail.run())
     </dl>
 
     <div class="launch">
-      <HudPanel v-if="myStatus" tone="accent">
-        <template v-if="myStatus === 'applied'">
-          <p class="launch__done">出撃登録が完了しました</p>
-          <p class="launch__hint">当日は現場の QR を読み取ると作業を開始できます。</p>
-        </template>
-        <p v-else-if="myStatus === 'cancelled'" class="launch__hint">
-          このミッションは取り消し済みです。応募し直すことはできません。
-        </p>
-        <p v-else-if="myStatus === 'no_show'" class="launch__hint">
-          このミッションは到着の記録が無いまま終了しました。
-        </p>
-        <p v-else class="launch__done">このミッションには出撃済みです</p>
-        <NextLink to="/sorties" class="launch__link">ミッション一覧で確認する</NextLink>
-      </HudPanel>
-      <template v-else>
+      <template v-if="!myStatus">
         <p v-if="applyError" class="launch__error" role="alert">{{ applyError }}</p>
-        <p v-if="detail.data.value?.blockedBy === 'TIME_OVERLAP'" class="launch__reason">
-          出撃予定の別のミッションと時間が重なっています。先にそちらを取り消すと出撃できます
-        </p>
-        <p v-if="detail.data.value?.blockedBy === 'RANK_TOO_LOW'" class="launch__reason">
-          あなたのランクは {{ detail.data.value.workerRank }} です。ランク
-          {{ mission.requiredRank }} 以上で出撃できます
-        </p>
-        <PrimaryButton
-          :disabled="blockedLabel !== null"
-          :busy="applying"
-          :sub="blockedLabel ? undefined : 'Tap to launch'"
-          @click="apply"
-        >
-          {{ blockedLabel ?? '出撃する' }}
-        </PrimaryButton>
-        <NextLink v-if="blockedLabel" to="/" class="launch__link">ほかのミッションを探す</NextLink>
+        <!-- 出撃できないときは、押せないボタンを置かず、理由と次にできることを出す -->
+        <template v-if="blockedLabel">
+          <div class="launch__blocked">
+            <p class="launch__blocked-title">{{ blockedLabel }}</p>
+            <p v-if="detail.data.value?.blockedBy === 'TIME_OVERLAP'">
+              出撃予定の別のミッションと時間が重なっています。先にそちらを取り消すと出撃できます。
+            </p>
+            <p v-if="detail.data.value?.blockedBy === 'RANK_TOO_LOW'">
+              あなたのランクは {{ detail.data.value.workerRank }} です。ランク
+              {{ mission.requiredRank }} 以上で出撃できます。
+            </p>
+          </div>
+          <NextLink to="/" class="launch__link">ほかのミッションを探す</NextLink>
+        </template>
+        <PrimaryButton v-else :busy="applying" @click="apply">出撃する</PrimaryButton>
       </template>
     </div>
   </template>
@@ -180,7 +180,7 @@ onMounted(() => void detail.run())
   justify-content: space-between;
   margin-top: var(--space-4);
   padding-top: var(--space-3);
-  border-top: 1px dashed var(--line-strong);
+  border-top: 1px solid var(--line);
 }
 
 .brief__reward-label {
@@ -189,7 +189,6 @@ onMounted(() => void detail.run())
 }
 
 .brief__reward-value {
-  font-family: var(--font-hud);
   font-size: 38px;
   font-weight: 700;
   line-height: 1;
@@ -233,7 +232,6 @@ onMounted(() => void detail.run())
 
 .facts__time {
   margin-left: var(--space-2);
-  letter-spacing: 0.04em;
 }
 
 .launch {
@@ -257,10 +255,20 @@ onMounted(() => void detail.run())
   margin-top: var(--space-3);
 }
 
-.launch__reason {
-  margin: var(--space-3) 0;
+.result {
+  margin-bottom: var(--space-4);
+}
+
+.launch__blocked {
+  padding: var(--space-3) var(--space-4);
   font-size: 14px;
-  color: var(--text);
+  background: var(--bg-inset);
+  border-radius: var(--radius);
+}
+
+.launch__blocked-title {
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .launch__error {

@@ -9,8 +9,6 @@
   --bg-inset: #e7e6e6;
   --line: #c9ccd1;
   --line-strong: #8c95a3;
-  /* 背景の方眼（面の灰色より薄くして、文字のじゃまをしない） */
-  --grid: #f1f1f2;
 
   /* 文字: 紺（本文と補足） */
   --text: #333f50;
@@ -37,7 +35,8 @@
   color-scheme: light;
 
   --font-body: 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
-  --font-hud: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, monospace;
+  /* 等幅の字は、読み上げて伝えるコード（到着確認コード）だけに使う */
+  --font-code: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, monospace;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -51,12 +50,12 @@
   --tap-min: 48px;
 }
 
-/* ワーカー側: 形（斜めの角・照準の印・英字の小見出し）でコックピットらしさを出す。色は共通 */
+/* ワーカー側（スマホ） */
 .theme-cockpit {
   font-size: 16px;
 }
 
-/* 企業側: 色は共通で、文字を大きくする */
+/* 企業側: 色と部品は共通で、文字を大きくする */
 .theme-site {
   font-size: 20px;
 }
