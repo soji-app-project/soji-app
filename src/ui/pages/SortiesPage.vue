@@ -8,10 +8,12 @@ import ChoiceSheet from '../components/ChoiceSheet.vue'
 import HudPanel from '../components/HudPanel.vue'
 import NextLink from '../components/NextLink.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PayReveal from '../components/PayReveal.vue'
 import PrimaryButton from '../components/PrimaryButton.vue'
 import QrScanner from '../components/QrScanner.vue'
 import StateBlock from '../components/StateBlock.vue'
 import StatusSteps from '../components/StatusSteps.vue'
+import WorkGauge from '../components/WorkGauge.vue'
 import { useAsync } from '../composables/use-async'
 import { useNow } from '../composables/use-now'
 import {
@@ -31,9 +33,12 @@ const leavingId = ref<string | null>(null)
 const cancellingId = ref<string | null>(null)
 const busyId = ref<string | null>(null)
 const scanError = ref<string | null>(null)
+// 到着を記録できた時刻（確認の表示を閉じるまで持つ）
+const arrivedAt = ref<number | null>(null)
 const sheetError = ref<string | null>(null)
 
 const items = computed(() => list.data.value?.assignments ?? [])
+const scanning = computed(() => items.value.find((i) => i.assignment.id === scanningId.value))
 const leaving = computed(() => items.value.find((i) => i.assignment.id === leavingId.value))
 const cancelling = computed(() => items.value.find((i) => i.assignment.id === cancellingId.value))
 
@@ -52,7 +57,13 @@ function approvalCountdown(item: AssignmentWithMissionDto): string | null {
 
 function openScanner(id: string): void {
   scanError.value = null
+  arrivedAt.value = null
   scanningId.value = id
+}
+
+function closeScanner(): void {
+  scanningId.value = null
+  arrivedAt.value = null
 }
 
 function openLeaving(id: string): void {
@@ -71,8 +82,10 @@ async function checkIn(code: string): Promise<void> {
   busyId.value = id
   scanError.value = null
   try {
-    await api.checkIn(id, code)
-    scanningId.value = null
+    const { assignment } = await api.checkIn(id, code)
+    // 記録できたことを、時刻と短い振動で伝える（振動は対応している端末だけ）
+    arrivedAt.value = assignment.checkedInAt ?? Date.now()
+    navigator.vibrate?.(60)
     await list.run()
   } catch (e) {
     scanError.value = messageFor(e)
@@ -221,12 +234,17 @@ onMounted(async () => {
               </button>
             </div>
           </template>
-          <PrimaryButton
-            v-else-if="item.assignment.status === 'working'"
-            @click="openLeaving(item.assignment.id)"
-          >
-            作業を終えて退勤する
-          </PrimaryButton>
+          <template v-else-if="item.assignment.status === 'working'">
+            <WorkGauge
+              v-if="item.assignment.checkedInAt !== null"
+              :mission="item.mission"
+              :checked-in-at="item.assignment.checkedInAt"
+              :now="now"
+            />
+            <PrimaryButton @click="openLeaving(item.assignment.id)">
+              作業を終えて退勤する
+            </PrimaryButton>
+          </template>
           <div v-else-if="item.assignment.status === 'completed'" class="sortie__result">
             <p>企業の確認を待っています</p>
             <p class="sortie__pay">
@@ -243,7 +261,9 @@ onMounted(async () => {
           </div>
           <div v-else class="sortie__result sortie__result--ok">
             <p>報酬が確定しました</p>
-            <p class="sortie__reward">{{ formatYen(item.assignment.payYen ?? 0) }}</p>
+            <p class="sortie__reward">
+              <PayReveal :id="item.assignment.id" :value="item.assignment.payYen ?? 0" />
+            </p>
             <p v-if="item.assignment.outcome === 'partial'" class="sortie__countdown">
               途中終了のため、働いた時間のぶんの額です
             </p>
@@ -257,8 +277,10 @@ onMounted(async () => {
     v-if="scanningId"
     :busy="busyId === scanningId"
     :error="scanError"
+    :arrived-at="arrivedAt"
+    :starts-at="scanning?.mission.startsAt ?? null"
     @code="checkIn"
-    @close="scanningId = null"
+    @close="closeScanner"
   />
 
   <ChoiceSheet v-if="leaving" title="作業はどこまで終わりましたか" @close="leavingId = null">
@@ -274,7 +296,7 @@ onMounted(async () => {
     <p class="sheet__note">予定より早く終わっても、報酬は全額です。企業が作業を確認します。</p>
     <button
       type="button"
-      class="sheet__second"
+      class="sheet__second cut-line cut-line--quiet"
       :disabled="busyId !== null"
       @click="checkOut('partial')"
     >
@@ -298,7 +320,12 @@ onMounted(async () => {
     <p class="sheet__note sheet__note--bold">取り消したミッションには応募し直せません。</p>
     <p v-if="sheetError" class="sheet__error" role="alert">{{ sheetError }}</p>
     <PrimaryButton @click="cancellingId = null">取り消さずに戻る</PrimaryButton>
-    <button type="button" class="sheet__danger" :disabled="busyId !== null" @click="cancel">
+    <button
+      type="button"
+      class="sheet__danger cut-line cut-line--danger"
+      :disabled="busyId !== null"
+      @click="cancel"
+    >
       取り消す
     </button>
   </ChoiceSheet>

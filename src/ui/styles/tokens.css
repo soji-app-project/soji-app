@@ -45,6 +45,12 @@
   --space-5: 24px;
   --space-6: 32px;
 
+  /* 動きの時間と緩急（docs/DESIGN.md の「動き」） */
+  --dur-press: 80ms;
+  --dur-state: 200ms;
+  --dur-enter: 300ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
   --radius: 4px;
   --nav-height: 64px;
   --tap-min: 48px;

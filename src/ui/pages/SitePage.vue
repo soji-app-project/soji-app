@@ -139,7 +139,8 @@ onBeforeUnmount(() => clearInterval(timer))
     <nav class="tabs" aria-label="表示の切り替え">
       <button
         type="button"
-        class="tabs__item"
+        class="tabs__item cut-line"
+        :class="{ 'cut-line--on': tab === 'status' }"
         :aria-current="tab === 'status' ? 'page' : undefined"
         @click="tab = 'status'"
       >
@@ -147,7 +148,8 @@ onBeforeUnmount(() => clearInterval(timer))
       </button>
       <button
         type="button"
-        class="tabs__item"
+        class="tabs__item cut-line"
+        :class="{ 'cut-line--on': tab === 'qr' }"
         :aria-current="tab === 'qr' ? 'page' : undefined"
         @click="tab = 'qr'"
       >
@@ -243,13 +245,13 @@ onBeforeUnmount(() => clearInterval(timer))
               <div class="review__actions">
                 <button
                   type="button"
-                  class="btn btn--danger"
+                  class="btn btn--danger cut-line cut-line--danger"
                   :disabled="busyId !== null"
                   @click="review(row.member.assignment.id, 'partial')"
                 >
                   はい、額を変えて確定する
                 </button>
-                <button type="button" class="btn btn--main" @click="askingPartialId = null">
+                <button type="button" class="btn btn--main cut" @click="askingPartialId = null">
                   やめる
                 </button>
               </div>
@@ -257,7 +259,7 @@ onBeforeUnmount(() => clearInterval(timer))
             <div v-else class="review__actions">
               <button
                 type="button"
-                class="btn btn--main"
+                class="btn btn--main cut"
                 :disabled="busyId !== null"
                 @click="review(row.member.assignment.id, 'approve')"
               >
@@ -266,7 +268,7 @@ onBeforeUnmount(() => clearInterval(timer))
               <button
                 v-if="row.member.assignment.outcome === 'done'"
                 type="button"
-                class="btn btn--plain"
+                class="btn btn--plain cut-line cut-line--quiet"
                 :disabled="busyId !== null"
                 @click="askingPartialId = row.member.assignment.id"
               >
@@ -313,7 +315,7 @@ onBeforeUnmount(() => clearInterval(timer))
       <section class="section" aria-labelledby="qr-title">
         <div class="section__head">
           <h2 id="qr-title" class="section__title">入口に貼る QR コード</h2>
-          <button type="button" class="btn btn--main section__print" @click="print">
+          <button type="button" class="btn btn--main section__print cut" @click="print">
             このページを印刷する
           </button>
         </div>

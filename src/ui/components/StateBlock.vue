@@ -10,7 +10,9 @@ defineEmits<{ retry: [] }>()
   </div>
   <div v-else-if="error" class="state state--error" role="alert">
     <p>{{ error }}</p>
-    <button type="button" class="state__retry" @click="$emit('retry')">もう一度読み込む</button>
+    <button type="button" class="state__retry cut-line cut-line--quiet" @click="$emit('retry')">
+      もう一度読み込む
+    </button>
   </div>
   <div v-else-if="empty" class="state">
     <p>{{ empty }}</p>

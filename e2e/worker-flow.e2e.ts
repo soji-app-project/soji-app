@@ -77,7 +77,12 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
 
   await page.getByLabel('コードを手で入力する').fill(await checkinCodeOf(page, SOON_TITLE))
   await page.getByRole('button', { name: '到着を記録する' }).click()
+  // 記録できたことを時刻つきで確かめてから、ミッションに戻る
+  await expect(page.getByRole('heading', { name: '到着を記録しました' })).toBeVisible()
+  await shot(page, '06-arrived')
+  await page.getByRole('button', { name: 'ミッションに戻る' }).click()
   await expect(page.getByRole('button', { name: /作業を終えて退勤する/ })).toBeVisible()
+  await expect(page.getByText('働いた時間')).toBeVisible()
   await shot(page, '07-working')
 
   // 退勤のときに「やり切った」か「途中で終える」かを選ぶ
@@ -105,6 +110,7 @@ test('途中で終えて退勤すると、働いた時間のぶんの額にな�
   await page.getByRole('button', { name: /到着して QR を読み取る/ }).click()
   await page.getByLabel('コードを手で入力する').fill(await checkinCodeOf(page, SOON_TITLE))
   await page.getByRole('button', { name: '到着を記録する' }).click()
+  await page.getByRole('button', { name: 'ミッションに戻る' }).click()
   await page.getByRole('button', { name: /作業を終えて退勤する/ }).click()
 
   await page.getByRole('button', { name: /途中で終える/ }).click()

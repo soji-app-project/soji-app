@@ -69,6 +69,94 @@ a {
   white-space: nowrap;
 }
 
+/* 押せるものの形: 左上と右下の角を落とした六角形（docs/DESIGN.md の「形」） */
+/* 塗りのボタンは .cut、枠だけのボタンは .cut-line。情報を囲む枠には使わない */
+.cut,
+.cut-line {
+  --cut: 10px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+/* 枠は、外側を枠の色で塗り、内側に地の色の六角形を重ねて作る（斜めの辺にも線が出る） */
+.cut-line {
+  --cut-w: 2px;
+  --cut-color: var(--accent);
+  --cut-fill: var(--bg);
+  --cut-in: calc(var(--cut) - 0.586 * var(--cut-w));
+  position: relative;
+  isolation: isolate;
+  background: var(--cut-color) !important;
+  border: 0 !important;
+}
+
+.cut-line::before {
+  position: absolute;
+  inset: var(--cut-w);
+  z-index: -1;
+  content: '';
+  background: var(--cut-fill);
+  clip-path: polygon(
+    var(--cut-in) 0,
+    100% 0,
+    100% calc(100% - var(--cut-in)),
+    calc(100% - var(--cut-in)) 100%,
+    0 100%,
+    0 var(--cut-in)
+  );
+}
+
+.cut-line--quiet {
+  --cut-color: var(--line-strong);
+}
+
+.cut-line--danger {
+  --cut-color: var(--warn);
+}
+
+/* 表示中・選択中は灰色の面 */
+.cut-line--on {
+  --cut-color: var(--line-strong);
+  --cut-fill: var(--bg-inset);
+}
+
+.theme-site .cut,
+.theme-site .cut-line {
+  --cut: 14px;
+  --cut-w: 3px;
+}
+
+/* 切り落とした形の外側は描かれないので、フォーカスの線は内側に出す */
+.cut:focus-visible,
+.cut-line:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -7px;
+}
+
+/* 押した瞬間に反応を返す */
+:where(button, a):active:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+/* 操作の結果として現れるものの入り方 */
+.enter {
+  animation: enter var(--dur-enter) var(--ease-out) both;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

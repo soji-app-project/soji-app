@@ -185,8 +185,8 @@ onMounted(() => {
   <div class="bar">
     <button
       type="button"
-      class="bar__button"
-      :class="{ 'bar__button--on': filtering }"
+      class="bar__button cut-line"
+      :class="{ 'bar__button--on cut-line--on': filtering }"
       @click="showFilter = true"
     >
       <AppIcon name="filter" />
@@ -194,8 +194,8 @@ onMounted(() => {
     </button>
     <button
       type="button"
-      class="bar__button"
-      :class="{ 'bar__button--on': showMap }"
+      class="bar__button cut-line"
+      :class="{ 'bar__button--on cut-line--on': showMap }"
       :aria-pressed="showMap"
       @click="showMap = !showMap"
     >
@@ -248,7 +248,9 @@ onMounted(() => {
       </label>
     </form>
     <PrimaryButton @click="showFilter = false">{{ missions.length }} 件を見る</PrimaryButton>
-    <button v-if="filtering" type="button" class="reset" @click="reset">条件をリセット</button>
+    <button v-if="filtering" type="button" class="reset cut-line" @click="reset">
+      条件をリセット
+    </button>
   </ChoiceSheet>
 
   <section v-if="showMap" class="mapbox" aria-label="地図で探す">
@@ -261,7 +263,7 @@ onMounted(() => {
       </p>
       <button
         type="button"
-        class="mapbox__apply"
+        class="mapbox__apply cut"
         :disabled="!currentBounds"
         @click="searchThisArea"
       >
@@ -298,10 +300,12 @@ onMounted(() => {
     "
     @retry="search.run()"
   >
-    <button v-if="filtering" type="button" class="reset" @click="reset">条件をリセット</button>
+    <button v-if="filtering" type="button" class="reset cut-line" @click="reset">
+      条件をリセット
+    </button>
   </StateBlock>
 
-  <ul v-if="!search.error.value" class="list">
+  <TransitionGroup v-if="!search.error.value" tag="ul" name="rows" class="list">
     <li v-for="mission in missions" :key="mission.id">
       <MissionCard
         :mission="mission"
@@ -310,10 +314,23 @@ onMounted(() => {
         :here="filter.range in RADIUS_KM ? here : null"
       />
     </li>
-  </ul>
+  </TransitionGroup>
 </template>
 
 <style scoped>
+/* 条件を変えたとき、残る行が新しい位置へ動く */
+.rows-move {
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+.rows-enter-active {
+  transition: opacity var(--dur-state) var(--ease-out);
+}
+
+.rows-enter-from {
+  opacity: 0;
+}
+
 .myrank {
   display: flex;
   align-items: center;

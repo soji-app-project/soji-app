@@ -7,9 +7,10 @@ import NextLink from '../components/NextLink.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PrimaryButton from '../components/PrimaryButton.vue'
 import RankBadge from '../components/RankBadge.vue'
+import RankScale from '../components/RankScale.vue'
 import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
-import { directionsUrl, formatDay, formatTimeRange, formatYen } from '../lib/format'
+import { directionsUrl, formatDay, formatTime, formatTimeRange, formatYen } from '../lib/format'
 import { messageFor } from '../lib/messages'
 
 const props = defineProps<{ id: string }>()
@@ -17,6 +18,8 @@ const props = defineProps<{ id: string }>()
 const detail = useAsync(() => api.missionDetail(props.id))
 const applying = ref(false)
 const applyError = ref<string | null>(null)
+// いま出撃登録したときだけ、結果の枠を動きつきで出す
+const justApplied = ref(false)
 
 const BLOCKED_LABEL: Record<ApplyErrorCode, string> = {
   CLOSED: '受付は終了しました',
@@ -42,6 +45,7 @@ async function apply(): Promise<void> {
   applyError.value = null
   try {
     await api.apply(props.id)
+    justApplied.value = true
   } catch (e) {
     applyError.value = messageFor(e)
   }
@@ -49,6 +53,8 @@ async function apply(): Promise<void> {
   // 取り直しが終わるまでボタンを押せないままにする
   await detail.run()
   applying.value = false
+  // 結果の枠は画面の上にあるので、見える位置へ戻す
+  if (justApplied.value) window.scrollTo({ top: 0 })
 }
 
 onMounted(() => void detail.run())
@@ -65,9 +71,22 @@ onMounted(() => void detail.run())
 
   <template v-if="mission">
     <!-- 応募後は、結果と次の操作を最初に見せる -->
-    <HudPanel v-if="myStatus" tone="accent" class="result">
+    <HudPanel v-if="myStatus" tone="accent" class="result" :class="{ enter: justApplied }">
       <template v-if="myStatus === 'applied'">
         <p class="launch__done">出撃登録が完了しました</p>
+        <dl class="result__facts">
+          <div>
+            <dt>集合</dt>
+            <dd>
+              {{ formatDay(mission.startsAt) }}
+              <span class="num">{{ formatTime(mission.startsAt) }}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>場所</dt>
+            <dd>{{ mission.nearestStation }} 徒歩 {{ mission.walkMinutes }} 分</dd>
+          </div>
+        </dl>
         <p class="launch__hint">当日は現場の QR を読み取ると作業を開始できます。</p>
       </template>
       <p v-else-if="myStatus === 'cancelled'" class="launch__hint">
@@ -111,6 +130,12 @@ onMounted(() => void detail.run())
       <div class="facts__row">
         <dt>募集</dt>
         <dd>{{ mission.capacity }} 名（残り {{ seatsLeft }} 枠）</dd>
+      </div>
+      <div v-if="detail.data.value" class="facts__row">
+        <dt>ランク</dt>
+        <dd class="rankrow">
+          <RankScale :own="detail.data.value.workerRank" :required="mission.requiredRank" />
+        </dd>
       </div>
       <div class="facts__row">
         <dt>道順</dt>
@@ -257,6 +282,27 @@ onMounted(() => void detail.run())
 
 .result {
   margin-bottom: var(--space-4);
+}
+
+.result__facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.result__facts dt {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.result__facts dd {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.rankrow {
+  padding: var(--space-3) 0 var(--space-2);
 }
 
 .launch__blocked {

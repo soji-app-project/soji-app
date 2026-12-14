@@ -3,6 +3,7 @@ import {
   directionsUrl,
   extractCheckinCode,
   formatCountdown,
+  formatDuration,
   formatUntil,
   formatYen,
 } from './format'
@@ -68,5 +69,23 @@ describe('directionsUrl', () => {
     expect(directionsUrl({ lat: 35.6909, lng: 139.7046 })).toBe(
       'https://www.google.com/maps/dir/?api=1&destination=35.6909,139.7046',
     )
+  })
+})
+
+describe('formatDuration', () => {
+  it('正常系: 1 時間に満たない場合、分だけを返す', () => {
+    expect(formatDuration(5 * 60_000)).toBe('5 分')
+  })
+
+  it('正常系: 1 時間以上の場合、時間と 2 桁の分を返す', () => {
+    expect(formatDuration(65 * 60_000)).toBe('1 時間 05 分')
+  })
+
+  it('境界値: 1 分に満たない場合、切り捨てて 0 分を返す', () => {
+    expect(formatDuration(59_999)).toBe('0 分')
+  })
+
+  it('異常系: 負の値の場合、0 分を返す', () => {
+    expect(formatDuration(-1)).toBe('0 分')
   })
 })

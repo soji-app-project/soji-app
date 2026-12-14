@@ -6,7 +6,7 @@ withDefaults(
 </script>
 
 <template>
-  <button :type="type" class="primary" :disabled="disabled || busy" :aria-busy="busy">
+  <button :type="type" class="primary cut" :disabled="disabled || busy" :aria-busy="busy">
     <span class="primary__label"><slot /></span>
     <span v-if="sub" class="primary__sub">{{ sub }}</span>
   </button>

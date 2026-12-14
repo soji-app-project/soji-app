@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import HudPanel from '../components/HudPanel.vue'
 import PageHeader from '../components/PageHeader.vue'
 import RankBadge from '../components/RankBadge.vue'
+import RankScale from '../components/RankScale.vue'
 import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
 import { formatYen } from '../lib/format'
@@ -30,6 +31,14 @@ onMounted(() => void me.run())
           <p class="id__no">ID {{ me.data.value.id.slice(0, 8) }}</p>
         </div>
       </div>
+    </HudPanel>
+
+    <HudPanel class="reach">
+      <p class="reach__title">出撃できるミッション</p>
+      <RankScale :own="me.data.value.rank" />
+      <p class="reach__note">
+        必要なランクが {{ me.data.value.rank }} までのミッションに出撃できます。
+      </p>
     </HudPanel>
 
     <dl class="stats">
@@ -69,6 +78,21 @@ onMounted(() => void me.run())
 </template>
 
 <style scoped>
+.reach {
+  margin-top: var(--space-3);
+}
+
+.reach__title {
+  margin-bottom: var(--space-2);
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.reach__note {
+  margin-top: var(--space-2);
+  font-size: 14px;
+}
+
 .id {
   display: flex;
   align-items: center;

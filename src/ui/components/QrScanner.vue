@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import jsQR from 'jsqr'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { extractCheckinCode } from '../lib/format'
+import { extractCheckinCode, formatTime } from '../lib/format'
 import PrimaryButton from './PrimaryButton.vue'
 
-const props = defineProps<{ busy?: boolean; error?: string | null }>()
+const props = defineProps<{
+  busy?: boolean
+  error?: string | null
+  // 到着を記録できた時刻。入ると確認の表示に切り替わる
+  arrivedAt?: number | null
+  // 作業の開始時刻（到着が開始より前のとき、いつ始めるかを書くため）
+  startsAt?: number | null
+}>()
 const emit = defineEmits<{ code: [code: string]; close: [] }>()
 
 const video = ref<HTMLVideoElement | null>(null)
@@ -18,7 +25,7 @@ let lastAt = 0
 
 function scanFrame(): void {
   const el = video.value
-  if (props.busy || !el || el.readyState < 2 || el.videoWidth === 0) return
+  if (props.busy || props.arrivedAt || !el || el.readyState < 2 || el.videoWidth === 0) return
   // 読み取りを軽くするため幅 480px に縮めてから解析する
   const scale = Math.min(1, 480 / el.videoWidth)
   canvas.width = Math.round(el.videoWidth * scale)
@@ -71,39 +78,68 @@ function submitManual(): void {
 <template>
   <div class="scan" role="dialog" aria-modal="true" aria-labelledby="scan-title">
     <div class="scan__body">
-      <div class="scan__head">
-        <h2 id="scan-title" class="scan__title">現場の QR を読み取る</h2>
-        <button type="button" class="scan__close" @click="emit('close')">閉じる</button>
+      <!-- 到着を記録できたら、時刻と次にすることを出す -->
+      <div v-if="arrivedAt" class="scan__done enter" role="status">
+        <span class="scan__check" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="36" height="36">
+            <path
+              d="M5 12.5l4.5 4.5L19 7.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        <h2 id="scan-title" class="scan__title">到着を記録しました</h2>
+        <p class="scan__time num">{{ formatTime(arrivedAt) }}</p>
+        <p class="scan__next">
+          <template v-if="startsAt && arrivedAt < startsAt">
+            作業の開始は {{ formatTime(startsAt) }} です。
+          </template>
+          <template v-else>作業を始めてください。</template>
+          終わったら「作業を終えて退勤する」を押します。
+        </p>
+        <PrimaryButton @click="emit('close')">ミッションに戻る</PrimaryButton>
       </div>
+      <template v-else>
+        <div class="scan__head">
+          <h2 id="scan-title" class="scan__title">現場の QR を読み取る</h2>
+          <button type="button" class="scan__close cut-line cut-line--quiet" @click="emit('close')">
+            閉じる
+          </button>
+        </div>
 
-      <p v-if="cameraState === 'unavailable'" class="scan__fallback">
-        カメラを使えません。QR の下に書かれたコードを入力してください
-      </p>
-      <div v-else class="scan__view">
-        <video ref="video" class="scan__video" playsinline muted />
-        <div v-if="cameraState === 'on'" class="scan__frame" aria-hidden="true" />
-        <p v-else class="scan__msg">カメラを起動しています</p>
-      </div>
+        <p v-if="cameraState === 'unavailable'" class="scan__fallback">
+          カメラを使えません。QR の下に書かれたコードを入力してください
+        </p>
+        <div v-else class="scan__view">
+          <video ref="video" class="scan__video" playsinline muted />
+          <div v-if="cameraState === 'on'" class="scan__frame" aria-hidden="true" />
+          <p v-else class="scan__msg">カメラを起動しています</p>
+        </div>
 
-      <form class="scan__manual" @submit.prevent="submitManual">
-        <label class="scan__label" for="scan-code">コードを手で入力する</label>
-        <input
-          id="scan-code"
-          v-model="manual"
-          class="scan__input"
-          :class="{ 'scan__input--error': error }"
-          :aria-invalid="error ? 'true' : undefined"
-          autocomplete="off"
-          autocapitalize="characters"
-          inputmode="text"
-          maxlength="64"
-          placeholder="A1B2C3"
-        />
-        <p v-if="error" class="scan__error" role="alert">{{ error }}</p>
-        <PrimaryButton type="submit" :busy="busy" :disabled="manual.trim() === ''">
-          到着を記録する
-        </PrimaryButton>
-      </form>
+        <form class="scan__manual" @submit.prevent="submitManual">
+          <label class="scan__label" for="scan-code">コードを手で入力する</label>
+          <input
+            id="scan-code"
+            v-model="manual"
+            class="scan__input"
+            :class="{ 'scan__input--error': error }"
+            :aria-invalid="error ? 'true' : undefined"
+            autocomplete="off"
+            autocapitalize="characters"
+            inputmode="text"
+            maxlength="64"
+            placeholder="A1B2C3"
+          />
+          <p v-if="error" class="scan__error" role="alert">{{ error }}</p>
+          <PrimaryButton type="submit" :busy="busy" :disabled="manual.trim() === ''">
+            到着を記録する
+          </PrimaryButton>
+        </form>
+      </template>
     </div>
   </div>
 </template>
@@ -127,6 +163,14 @@ function submitManual(): void {
   padding: var(--space-4) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
   background: var(--bg-raised);
   border-top: 2px solid var(--accent);
+  animation: scan-up var(--dur-enter) var(--ease-out) both;
+}
+
+@keyframes scan-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
 }
 
 .scan__head {
@@ -176,6 +220,37 @@ function submitManual(): void {
   aspect-ratio: 1;
   border: 2px solid var(--accent);
   box-shadow: 0 0 0 100vmax var(--scrim-soft);
+}
+
+.scan__done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  text-align: center;
+}
+
+.scan__check {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.scan__time {
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.scan__next {
+  margin-bottom: var(--space-3);
+  font-size: 14px;
 }
 
 .scan__msg {

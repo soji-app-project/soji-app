@@ -28,6 +28,14 @@ export function formatUntil(at: number, now: number): string {
   return `あと ${Math.floor(hours / 24)} 日`
 }
 
+// 時間の長さを「1 時間 05 分」「5 分」の形にする（分は切り捨て）
+export function formatDuration(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000))
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return h > 0 ? `${h} 時間 ${String(m).padStart(2, '0')} 分` : `${m} 分`
+}
+
 // 残り時間を「15 分 01 秒」の形にする（時刻と見間違えないよう単位を付ける）
 export function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000))

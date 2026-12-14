@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// ランクの印。必要なランクが高い（A・S）ものは紺の塗りにして、一覧で見分けやすくする
+// ランクの印。どのランクも同じ見た目にする（塗りは押せるものと進んだ状態に使うため）
 defineProps<{ rank: string; size?: 'sm' | 'lg' }>()
 </script>
 
@@ -47,16 +47,5 @@ defineProps<{ rank: string; size?: 'sm' | 'lg' }>()
 .rank--lg .rank__letter {
   font-size: 34px;
   line-height: 1.1;
-}
-
-.rank--C {
-  color: var(--text-dim);
-  border-color: var(--line-strong);
-}
-
-.rank--A,
-.rank--S {
-  color: var(--accent-ink);
-  background: var(--accent);
 }
 </style>

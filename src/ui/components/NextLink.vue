@@ -3,7 +3,7 @@ defineProps<{ to: string }>()
 </script>
 
 <template>
-  <RouterLink :to="to" class="next"><slot /></RouterLink>
+  <RouterLink :to="to" class="next cut"><slot /></RouterLink>
 </template>
 
 <style scoped>

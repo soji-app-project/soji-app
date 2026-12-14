@@ -13,6 +13,8 @@ export default defineConfig({
     locale: 'ja-JP',
     timezoneId: 'Asia/Tokyo',
     trace: 'retain-on-failure',
+    // 画面写真が動きの途中で写らないよう、動きを減らす設定で動かす
+    contextOptions: { reducedMotion: 'reduce' },
   },
   projects: [
     // ワーカー側はスマホの縦画面で確かめる

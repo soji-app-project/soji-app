@@ -4,7 +4,12 @@ defineProps<{ title: string; back?: boolean }>()
 
 <template>
   <header class="head">
-    <RouterLink v-if="back" to="/" class="head__back" aria-label="探すに戻る">
+    <RouterLink
+      v-if="back"
+      to="/"
+      class="head__back cut-line cut-line--quiet"
+      aria-label="探すに戻る"
+    >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M15 4 7 12l8 8 1.4-1.4L9.8 12l6.6-6.6z" />
       </svg>
