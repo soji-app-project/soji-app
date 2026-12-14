@@ -635,6 +635,10 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 
 .status--completed {
+  color: var(--text);
+}
+
+.status--completed::before {
   color: var(--attention-line);
 }
 

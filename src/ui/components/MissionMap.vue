@@ -38,6 +38,7 @@ let markers: maplibregl.Marker[] = []
 let hereMarker: maplibregl.Marker | null = null
 // 最初に案件が届いたときだけ、全部が入るように地図を合わせる
 let fitted = false
+let resizeObserver: ResizeObserver | null = null
 
 // 同じ場所（同じ建物）の案件は 1 つの札にまとめる
 function groupByPlace(missions: MissionDto[]): MissionDto[][] {
@@ -151,6 +152,9 @@ onMounted(() => {
     if (!loaded) emit('failed')
   })
   map.on('moveend', reportBounds)
+  // 枠の大きさが変わったら（読み込み直後の配置の確定を含む）、地図の描画の大きさを合わせ直す
+  resizeObserver = new ResizeObserver(() => map?.resize())
+  resizeObserver.observe(container.value)
   drawMarkers()
   drawHere()
   reportBounds()
@@ -160,6 +164,7 @@ watch(() => [props.missions, props.lockedIds], drawMarkers)
 watch(() => props.here, drawHere)
 
 onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
   map?.remove()
   map = null
 })

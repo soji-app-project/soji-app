@@ -238,8 +238,9 @@ onMounted(() => void detail.run())
 
 .launch {
   position: sticky;
-  padding-top: var(--space-3);
-  background: var(--bg);
+  /* 下に固定した枠が本文の文字を行の途中で隠さないよう、上をぼかして重ねる */
+  padding-top: var(--space-5);
+  background: linear-gradient(to bottom, transparent, var(--bg) var(--space-5));
   bottom: calc(var(--nav-height) + var(--space-3) + env(safe-area-inset-bottom));
   margin-top: var(--space-5);
 }
