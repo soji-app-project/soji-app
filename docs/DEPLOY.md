@@ -14,20 +14,20 @@
 
 GitHub の organization の **Owner**（または GitHub Apps Manager の役割）のアカウントで GitHub にログインしたブラウザで行う。
 
-1. 左のメニュー → Compute (Workers) → Workers & Pages を開き、右上の **Create** を押す。
-2. **Import a repository** を選ぶ。
-3. **GitHub** を選ぶ。別の窓で GitHub が開くので、入れる先に organization `soji-app-project` を選び、**Only select repositories** で `soji-app` だけを選んで **Install & Authorize** を押す。
-4. Cloudflare の画面に戻り、一覧から `soji-app-project/soji-app` を選ぶ。
-5. 設定の画面で次のとおりに入れ、**Create and deploy** を押す。
+1. Workers & Pages の画面で、青い **Create application** を押す。
+2. **From Git repository** → **Connect GitHub** を選ぶ。別の窓で GitHub が開くので、入れる先に organization `soji-app-project` を選び、**Only select repositories** で `soji-app` だけを選んで入れる。
+3. Cloudflare の画面に戻り、一覧から `soji-app` を選ぶ。
+4. 設定の画面で次のとおりに入れ、**Save and Deploy** を押す。書いていない欄は初めの値のままにする。
 
-   | 項目              | 値                                                                      |
-   | ----------------- | ----------------------------------------------------------------------- |
-   | Project name      | `soji-app`（`wrangler.jsonc` の `name` と同じ。違うとビルドが失敗する） |
-   | Production branch | `main`                                                                  |
-   | Build command     | `npm run build`                                                         |
-   | Deploy command    | `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`   |
+   | 項目           | 値                                                                      |
+   | -------------- | ----------------------------------------------------------------------- |
+   | 名前           | `soji-app`（`wrangler.jsonc` の `name` と同じ。違うとビルドが失敗する） |
+   | Git branch     | `main`                                                                  |
+   | Build command  | `npm run build`                                                         |
+   | Deploy command | `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`   |
 
-6. ビルドの記録が流れ、終わると公開先 `https://soji-app.<アカウントのサブドメイン>.workers.dev` が表示される。以後は `main` への push で公開される。
+5. Cloudflare が自動で作るビルド用の API トークンには D1 の権限が入っていないので、最初のビルドは DB の更新のところで失敗する。右上の人の印 → **My Profile** → **API Tokens** で、いま作られたビルド用のトークンを編集し、権限に **Account / D1 / Edit** を足して保存する。
+6. Workers & Pages → `soji-app` → Deployments で、失敗したビルドをやり直す。終わると公開先 `https://soji-app.<アカウントのサブドメイン>.workers.dev` で開ける。以後は `main` への push で公開される。
 
 ### 3. 企業ページの合言葉を登録する
 
