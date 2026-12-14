@@ -17,6 +17,8 @@ export function buildMission(overrides: Partial<Mission> = {}): Mission {
     area: '新宿',
     nearestStation: '新宿',
     walkMinutes: 5,
+    lat: 35.69,
+    lng: 139.7,
     rewardYen: 6000,
     requiredRank: 'B',
     startsAt: NOW + 2 * HOUR,
@@ -41,6 +43,10 @@ export function buildAssignment(overrides: Partial<Assignment> = {}): Assignment
     checkedInAt: null,
     checkedOutAt: null,
     approvedAt: null,
+    outcome: null,
+    payYen: null,
+    cancelledAt: null,
+    cancelKind: null,
     ...overrides,
   }
 }

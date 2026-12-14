@@ -1,5 +1,5 @@
 import type { Clock, IdGenerator } from '@/application/ports'
-import type { Assignment } from '@/domain/assignment'
+import { holdsSeat, type Assignment, type AssignmentStatus } from '@/domain/assignment'
 import type { Mission } from '@/domain/mission'
 import type {
   AddAssignmentResult,
@@ -58,10 +58,14 @@ export class InMemoryAssignmentRepository implements AssignmentRepository {
     )
   }
 
+  async findByMissions(missionIds: string[]): Promise<Assignment[]> {
+    return [...this.items.values()].filter((a) => missionIds.includes(a.missionId))
+  }
+
   async countByMissions(missionIds: string[]): Promise<Map<string, number>> {
     const counts = new Map<string, number>()
     for (const a of this.items.values()) {
-      if (missionIds.includes(a.missionId))
+      if (missionIds.includes(a.missionId) && holdsSeat(a.status))
         counts.set(a.missionId, (counts.get(a.missionId) ?? 0) + 1)
     }
     return counts
@@ -76,8 +80,16 @@ export class InMemoryAssignmentRepository implements AssignmentRepository {
     return 'ADDED'
   }
 
-  async save(assignment: Assignment): Promise<void> {
-    this.items.set(assignment.id, assignment)
+  async transition(next: Assignment, from: AssignmentStatus): Promise<boolean> {
+    if (this.items.get(next.id)?.status !== from) return false
+    this.items.set(next.id, next)
+    return true
+  }
+
+  async findUnsettled(): Promise<Assignment[]> {
+    return [...this.items.values()].filter(
+      (a) => a.status === 'working' || a.status === 'completed',
+    )
   }
 }
 
@@ -90,6 +102,10 @@ export class InMemoryWorkerRepository implements WorkerRepository {
 
   async findById(id: string): Promise<Worker | null> {
     return this.items.get(id) ?? null
+  }
+
+  async findByIds(ids: string[]): Promise<Worker[]> {
+    return ids.flatMap((id) => this.items.get(id) ?? [])
   }
 
   async save(worker: Worker): Promise<void> {

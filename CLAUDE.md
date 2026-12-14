@@ -16,7 +16,7 @@
 
 1. **依存の向きは外から内へ**。`src/domain` は何も import しない。違反は `npm run lint` が止める（表は `docs/ARCHITECTURE.md`）。
 2. **業務のルールは `src/domain` に純粋な関数で書く**。画面・API・DB の層に条件分岐を書き足さない。
-3. **ルールを足したら同じコミットでテストを足す**。書き方は `docs/TESTING.md`。
+3. **ルールを足したら同じコミットでテストを足し、`docs/RULES.md` の表も直す**。テストの書き方は `docs/TESTING.md`。
 4. **画面を変えたら `npm run e2e` で画面写真を撮り直し、`ui-visual-reviewer`（Sonnet）に見せる**。指摘の「要修正」が 0 になるまで直す。手順は `/ui-review`。
 5. **色・余白の値は `src/ui/styles/tokens.css` だけに書く**。コンポーネントに色コードを直接書かない。
 6. **ワーカー向けの API に到着確認コード（`checkinCode`）を出さない**。コードを返す API は合言葉（`SITE_KEY`）で守る。

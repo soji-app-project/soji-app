@@ -21,7 +21,9 @@ export class CheckIn {
     const mission = await this.missions.findById(assignment.missionId)
     if (!mission) return err('NOT_FOUND')
     const result = checkIn(assignment, mission, input.code, this.clock.now())
-    if (result.ok) await this.assignments.save(result.value)
-    return result
+    if (!result.ok) return result
+    // 判定のあとに別の操作で状態が変わっていたら、保存せずに失敗として返す
+    const saved = await this.assignments.transition(result.value, 'applied')
+    return saved ? result : err('INVALID_STATUS')
   }
 }

@@ -6,11 +6,6 @@ export class GetWorkerProfile {
 
   async execute(workerId: string): Promise<WorkRecord> {
     const mine = await this.listMyAssignments.execute(workerId)
-    return summarizeWorkRecord(
-      mine.map(({ assignment, mission }) => ({
-        status: assignment.status,
-        rewardYen: mission.rewardYen,
-      })),
-    )
+    return summarizeWorkRecord(mine.map((item) => item.assignment))
   }
 }

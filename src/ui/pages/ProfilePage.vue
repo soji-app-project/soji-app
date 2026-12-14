@@ -35,9 +35,13 @@ onMounted(() => void me.run())
 
     <dl class="stats">
       <HudPanel>
-        <dt class="stats__label">完了したミッション</dt>
+        <dt class="stats__label">確定したミッション</dt>
         <dd class="stats__value">
-          {{ me.data.value.completedCount }}<span class="stats__unit">件</span>
+          {{ me.data.value.completedCount - me.data.value.pendingCount
+          }}<span class="stats__unit">件</span>
+        </dd>
+        <dd v-if="me.data.value.pendingCount > 0" class="stats__pending">
+          ほかに承認待ち {{ me.data.value.pendingCount }} 件
         </dd>
       </HudPanel>
       <HudPanel>
@@ -45,11 +49,23 @@ onMounted(() => void me.run())
         <dd class="stats__value stats__value--reward">
           {{ formatYen(me.data.value.confirmedRewardYen) }}
         </dd>
-        <dd v-if="me.data.value.pendingCount > 0" class="stats__pending">
-          ほかに承認待ち {{ me.data.value.pendingCount }} 件
-        </dd>
       </HudPanel>
     </dl>
+
+    <HudPanel
+      v-if="me.data.value.lateCancelCount + me.data.value.noShowCount > 0"
+      class="trust"
+      tone="dim"
+    >
+      <p class="trust__title">信頼の記録</p>
+      <p class="trust__row" :class="{ 'trust__row--warn': me.data.value.lateCancelCount > 0 }">
+        直前の取り消し {{ me.data.value.lateCancelCount }} 回
+      </p>
+      <p class="trust__row" :class="{ 'trust__row--warn': me.data.value.noShowCount > 0 }">
+        無断欠勤 {{ me.data.value.noShowCount }} 回
+      </p>
+      <p class="trust__note">企業がワーカーを選ぶときの目安になる記録です。</p>
+    </HudPanel>
 
     <p class="note">
       いまはお試し用のアカウントです。この端末のブラウザでだけ記録が引き継がれます。
@@ -117,6 +133,30 @@ onMounted(() => void me.run())
   font-family: var(--font-body);
   font-size: 13px;
   font-weight: 400;
+  color: var(--text-dim);
+}
+
+.trust {
+  margin-top: var(--space-3);
+}
+
+.trust__title {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.trust__row {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.trust__row--warn {
+  color: var(--warn);
+}
+
+.trust__note {
+  margin-top: var(--space-1);
+  font-size: 13px;
   color: var(--text-dim);
 }
 

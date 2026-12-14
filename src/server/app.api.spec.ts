@@ -5,6 +5,7 @@ import {
   assignmentResultSchema,
   missionDetailSchema,
   missionListSchema,
+  siteMissionListSchema,
   workerSchema,
 } from '@/contract/api'
 import { D1MissionRepository } from '@/gateway/mission-repository'
@@ -153,7 +154,10 @@ describe('API', () => {
     const applied = await visit('/missions/soon/apply', postJson())
     const { assignment } = assignmentResultSchema.parse(await applied.json())
 
-    const response = await visit(`/assignments/${assignment.id}/check-out`, postJson())
+    const response = await visit(
+      `/assignments/${assignment.id}/check-out`,
+      postJson({ outcome: 'done' }),
+    )
 
     expect(response.status).toBe(409)
     expect(await response.json()).toEqual({ error: 'INVALID_STATUS' })
@@ -164,7 +168,10 @@ describe('API', () => {
     const applied = await owner('/missions/soon/apply', postJson())
     const { assignment } = assignmentResultSchema.parse(await applied.json())
 
-    const response = await createVisitor()(`/assignments/${assignment.id}/check-out`, postJson())
+    const response = await createVisitor()(
+      `/assignments/${assignment.id}/check-out`,
+      postJson({ outcome: 'done' }),
+    )
 
     expect(response.status).toBe(404)
   })
@@ -175,7 +182,7 @@ describe('API', () => {
     const { assignment } = assignmentResultSchema.parse(await applied.json())
     const longAgo = Date.now() - 16 * 60_000
     await env.DB.prepare(
-      "UPDATE assignments SET status = 'completed', checked_in_at = ?, checked_out_at = ? WHERE id = ?",
+      "UPDATE assignments SET status = 'completed', outcome = 'done', pay_yen = 6000, checked_in_at = ?, checked_out_at = ? WHERE id = ?",
     )
       .bind(longAgo, longAgo, assignment.id)
       .run()
@@ -230,7 +237,10 @@ describe('API', () => {
     )
     expect(assignmentResultSchema.parse(await arrived.json()).assignment.status).toBe('working')
 
-    const left = await visit(`/assignments/${assignment.id}/check-out`, postJson())
+    const left = await visit(
+      `/assignments/${assignment.id}/check-out`,
+      postJson({ outcome: 'done' }),
+    )
     const done = assignmentResultSchema.parse(await left.json()).assignment
     expect(done.status).toBe('completed')
     expect(done.autoApprovalDueAt).toBe((done.checkedOutAt ?? 0) + 15 * 60_000)
@@ -287,5 +297,98 @@ describe('API', () => {
 
     expect(response.status).toBe(404)
     expect(await response.json()).toEqual({ error: 'NOT_FOUND' })
+  })
+
+  it('正常系: 地図の範囲（bbox）を渡した場合、範囲の中の案件だけを返すこと', async () => {
+    const inside = await createVisitor()('/missions?bbox=139.69,35.68,139.71,35.70')
+    const outside = await createVisitor()('/missions?bbox=139.80,35.60,139.90,35.65')
+
+    expect(missionListSchema.parse(await inside.json()).missions).toHaveLength(2)
+    expect(missionListSchema.parse(await outside.json()).missions).toEqual([])
+  })
+
+  it('正常系: 中心と半径を渡した場合、半径の中の案件だけを返すこと', async () => {
+    const near = await createVisitor()('/missions?near=35.66,139.70&radiusKm=5')
+    const far = await createVisitor()('/missions?near=35.66,139.70&radiusKm=1')
+
+    expect(missionListSchema.parse(await near.json()).missions).toHaveLength(2)
+    expect(missionListSchema.parse(await far.json()).missions).toEqual([])
+  })
+
+  it('異常系: bbox の形が違う場合、400 と BAD_REQUEST を返すこと', async () => {
+    const response = await createVisitor()('/missions?bbox=1,2,3')
+    expect(response.status).toBe(400)
+  })
+
+  it('正常系: 取り消した場合、枠が空き、同じ案件には応募し直せないこと', async () => {
+    const visit = createVisitor()
+    const applied = await visit('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+
+    const cancelled = await visit(`/assignments/${assignment.id}/cancel`, postJson())
+    const again = await visit('/missions/soon/apply', postJson())
+    const other = await createVisitor()('/missions/soon/apply', postJson())
+
+    expect(assignmentResultSchema.parse(await cancelled.json()).assignment).toMatchObject({
+      status: 'cancelled',
+      cancelKind: 'late',
+    })
+    expect(await again.json()).toEqual({ error: 'WITHDRAWN' })
+    expect(other.status).toBe(201)
+  })
+
+  it('異常系: 他の訪問者の応募を取り消そうとした場合、404 を返すこと', async () => {
+    const owner = createVisitor()
+    const applied = await owner('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+
+    const response = await createVisitor()(`/assignments/${assignment.id}/cancel`, postJson())
+
+    expect(response.status).toBe(404)
+  })
+
+  it('異常系: 退勤のときに結果（outcome）を渡さない場合、400 を返すこと', async () => {
+    const visit = createVisitor()
+    const applied = await visit('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+    await visit(`/assignments/${assignment.id}/check-in`, postJson({ code: 'ABC123' }))
+
+    const response = await visit(`/assignments/${assignment.id}/check-out`, postJson())
+
+    expect(response.status).toBe(400)
+  })
+
+  it('正常系: 企業が合言葉つきで承認した場合、確定になり、合言葉なしでは 404 になること', async () => {
+    const visit = createVisitor()
+    const applied = await visit('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+    await visit(`/assignments/${assignment.id}/check-in`, postJson({ code: 'ABC123' }))
+    await visit(`/assignments/${assignment.id}/check-out`, postJson({ outcome: 'done' }))
+    const path = `/site/assignments/${assignment.id}/review`
+
+    const noKey = await createVisitor()(path, postJson({ decision: 'approve' }))
+    const withKey = await createVisitor()(path, {
+      ...postJson({ decision: 'approve' }),
+      headers: { 'content-type': 'application/json', 'x-site-key': 'test-site-key' },
+    })
+
+    expect(noKey.status).toBe(404)
+    expect(assignmentResultSchema.parse(await withKey.json()).assignment).toMatchObject({
+      status: 'approved',
+      payYen: 6000,
+    })
+  })
+
+  it('正常系: 企業向けの一覧に、案件ごとのワーカーの名前と状態が入ること', async () => {
+    await createVisitor()('/missions/soon/apply', postJson())
+
+    const response = await createVisitor()('/site/missions', {
+      headers: { 'x-site-key': 'test-site-key' },
+    })
+
+    const { missions } = siteMissionListSchema.parse(await response.json())
+    expect(missions.find((m) => m.id === 'soon')?.crew).toMatchObject([
+      { workerRank: 'B', assignment: { status: 'applied' } },
+    ])
   })
 })

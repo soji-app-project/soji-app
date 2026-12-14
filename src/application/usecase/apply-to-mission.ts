@@ -10,6 +10,7 @@ import type {
   WorkerRepository,
 } from '@/domain/repositories'
 import { err, ok, type Result } from '@/domain/result'
+import { loadApplicationFacts } from '../application-facts'
 import type { Clock, IdGenerator } from '../ports'
 
 export class ApplyToMission {
@@ -30,16 +31,18 @@ export class ApplyToMission {
       this.workers.findById(input.workerId),
     ])
     if (!mission || !worker) return err('NOT_FOUND')
-    const [counts, existing] = await Promise.all([
-      this.assignments.countByMissions([mission.id]),
-      this.assignments.findByWorkerAndMission(worker.id, mission.id),
-    ])
+    const facts = await loadApplicationFacts(
+      { missions: this.missions, assignments: this.assignments },
+      worker.id,
+      mission,
+    )
     const now = this.clock.now()
     const judged = judgeApplication({
       worker,
       mission,
-      appliedCount: counts.get(mission.id) ?? 0,
-      alreadyApplied: existing !== null,
+      appliedCount: facts.appliedCount,
+      previousStatus: facts.previous?.status ?? null,
+      hasTimeOverlap: facts.hasTimeOverlap,
       now,
     })
     if (!judged.ok) return judged

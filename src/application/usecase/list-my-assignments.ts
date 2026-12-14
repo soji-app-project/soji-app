@@ -1,4 +1,4 @@
-import { settleAutoApproval, type Assignment } from '@/domain/assignment'
+import { cancelKindAt, settle, type Assignment, type CancelKind } from '@/domain/assignment'
 import type { Mission } from '@/domain/mission'
 import type { AssignmentRepository, MissionRepository } from '@/domain/repositories'
 import type { Clock } from '../ports'
@@ -7,6 +7,8 @@ export interface AssignmentWithMission {
   assignment: Assignment
   mission: Mission
   appliedCount: number
+  // いま取り消すとどの扱いになるか（取り消せないときは null）
+  cancelKindNow: CancelKind | null
 }
 
 export class ListMyAssignments {
@@ -19,22 +21,30 @@ export class ListMyAssignments {
   async execute(workerId: string): Promise<AssignmentWithMission[]> {
     const now = this.clock.now()
     const found = await this.assignments.findByWorker(workerId)
-    // 自動確定の時刻を過ぎたものは読み出しのときに確定して保存する
-    const settled = await Promise.all(
-      found.map(async (a) => {
-        const next = settleAutoApproval(a, now)
-        if (next !== a) await this.assignments.save(next)
-        return next
-      }),
-    )
-    const missions = await this.missions.findByIds([...new Set(settled.map((a) => a.missionId))])
+    const missions = await this.missions.findByIds([...new Set(found.map((a) => a.missionId))])
     const byId = new Map(missions.map((m) => [m.id, m]))
     const counts = await this.assignments.countByMissions(missions.map((m) => m.id))
-    return settled
-      .flatMap((assignment) => {
-        const mission = byId.get(assignment.missionId)
-        return mission ? [{ assignment, mission, appliedCount: counts.get(mission.id) ?? 0 }] : []
-      })
-      .sort((a, b) => a.mission.startsAt - b.mission.startsAt)
+    const items = await Promise.all(
+      found.map(async (a): Promise<AssignmentWithMission[]> => {
+        const mission = byId.get(a.missionId)
+        if (!mission) return []
+        // 時間の経過で決まる状態（確定・無断欠勤）は、読み出しのときに進めて保存する
+        // （保存できなかったときは、別の操作が先に状態を変えているので読み直す）
+        const settled = settle(a, mission, now)
+        const assignment =
+          settled === a || (await this.assignments.transition(settled, a.status))
+            ? settled
+            : ((await this.assignments.findById(a.id)) ?? settled)
+        return [
+          {
+            assignment,
+            mission,
+            appliedCount: counts.get(mission.id) ?? 0,
+            cancelKindNow: assignment.status === 'applied' ? cancelKindAt(mission, now) : null,
+          },
+        ]
+      }),
+    )
+    return items.flat().sort((a, b) => a.mission.startsAt - b.mission.startsAt)
   }
 }

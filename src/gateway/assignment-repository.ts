@@ -1,16 +1,41 @@
-import { and, count, eq, inArray, sql } from 'drizzle-orm'
-import type { Assignment, AssignmentStatus } from '@/domain/assignment'
+import { and, count, eq, inArray, ne, sql } from 'drizzle-orm'
+import type { Assignment, AssignmentStatus, CancelKind, WorkOutcome } from '@/domain/assignment'
 import type { AddAssignmentResult, AssignmentRepository } from '@/domain/repositories'
 import type { Db } from '@/infra/db/client'
 import { assignments } from '@/infra/db/schema'
 
 type Row = typeof assignments.$inferSelect
 
-const STATUSES: readonly string[] = ['applied', 'working', 'completed', 'approved']
+const STATUSES: readonly string[] = [
+  'applied',
+  'working',
+  'completed',
+  'approved',
+  'cancelled',
+  'no_show',
+]
+
+// DB の文字列を、決まった値のどれかとして読む（知らない値は止める）
+function oneOf<T extends string>(
+  value: string | null,
+  allowed: readonly string[],
+  what: string,
+): T {
+  if (value === null || !allowed.includes(value)) throw new Error(`unknown ${what}: ${value}`)
+  return value as T
+}
 
 function toAssignment(row: Row): Assignment {
-  if (!STATUSES.includes(row.status)) throw new Error(`unknown status: ${row.status}`)
-  return { ...row, status: row.status as AssignmentStatus }
+  return {
+    ...row,
+    status: oneOf<AssignmentStatus>(row.status, STATUSES, 'status'),
+    outcome:
+      row.outcome === null ? null : oneOf<WorkOutcome>(row.outcome, ['done', 'partial'], 'outcome'),
+    cancelKind:
+      row.cancelKind === null
+        ? null
+        : oneOf<CancelKind>(row.cancelKind, ['free', 'late'], 'cancel kind'),
+  }
 }
 
 export class D1AssignmentRepository implements AssignmentRepository {
@@ -35,12 +60,21 @@ export class D1AssignmentRepository implements AssignmentRepository {
     return row ? toAssignment(row) : null
   }
 
+  async findByMissions(missionIds: string[]): Promise<Assignment[]> {
+    if (missionIds.length === 0) return []
+    const rows = await this.db
+      .select()
+      .from(assignments)
+      .where(inArray(assignments.missionId, missionIds))
+    return rows.map(toAssignment)
+  }
+
   async countByMissions(missionIds: string[]): Promise<Map<string, number>> {
     if (missionIds.length === 0) return new Map()
     const rows = await this.db
       .select({ missionId: assignments.missionId, n: count() })
       .from(assignments)
-      .where(inArray(assignments.missionId, missionIds))
+      .where(and(inArray(assignments.missionId, missionIds), ne(assignments.status, 'cancelled')))
       .groupBy(assignments.missionId)
     return new Map(rows.map((r) => [r.missionId, r.n]))
   }
@@ -51,7 +85,10 @@ export class D1AssignmentRepository implements AssignmentRepository {
       INSERT INTO assignments (id, mission_id, worker_id, status, applied_at)
       SELECT ${assignment.id}, ${assignment.missionId}, ${assignment.workerId},
              ${assignment.status}, ${assignment.appliedAt}
-      WHERE (SELECT count(*) FROM assignments WHERE mission_id = ${assignment.missionId}) < ${capacity}
+      WHERE (
+        SELECT count(*) FROM assignments
+        WHERE mission_id = ${assignment.missionId} AND status != 'cancelled'
+      ) < ${capacity}
       ON CONFLICT DO NOTHING
     `)
     if (result.meta.changes > 0) return 'ADDED'
@@ -59,11 +96,20 @@ export class D1AssignmentRepository implements AssignmentRepository {
     return mine ? 'ALREADY_APPLIED' : 'FULL'
   }
 
-  async save(assignment: Assignment): Promise<void> {
-    const { id: _id, ...rest } = assignment
-    await this.db
-      .insert(assignments)
-      .values(assignment)
-      .onConflictDoUpdate({ target: assignments.id, set: rest })
+  async transition(next: Assignment, from: AssignmentStatus): Promise<boolean> {
+    const { id, ...rest } = next
+    const result = await this.db
+      .update(assignments)
+      .set(rest)
+      .where(and(eq(assignments.id, id), eq(assignments.status, from)))
+    return result.meta.changes > 0
+  }
+
+  async findUnsettled(): Promise<Assignment[]> {
+    const rows = await this.db
+      .select()
+      .from(assignments)
+      .where(inArray(assignments.status, ['working', 'completed']))
+    return rows.map(toAssignment)
   }
 }

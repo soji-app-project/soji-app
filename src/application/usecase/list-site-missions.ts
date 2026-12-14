@@ -1,23 +1,52 @@
+import { holdsSeat, settle, type Assignment } from '@/domain/assignment'
 import type { Mission } from '@/domain/mission'
-import type { AssignmentRepository, MissionRepository } from '@/domain/repositories'
+import type {
+  AssignmentRepository,
+  MissionRepository,
+  WorkerRepository,
+} from '@/domain/repositories'
+import type { Worker } from '@/domain/worker'
 import type { Clock } from '../ports'
 
 export interface SiteMission {
   mission: Mission
   appliedCount: number
+  // この案件に来る・来ている・来たワーカー（取り消した人は含めない）
+  crew: { assignment: Assignment; worker: Worker }[]
 }
 
-// 企業側: 現場に掲示する QR を出すための案件一覧
+// 企業側: 掲載中の案件と、案件ごとのワーカーの状況
 export class ListSiteMissions {
   constructor(
     private readonly missions: MissionRepository,
     private readonly assignments: AssignmentRepository,
+    private readonly workers: WorkerRepository,
     private readonly clock: Clock,
   ) {}
 
   async execute(): Promise<SiteMission[]> {
-    const missions = await this.missions.listNotEnded(this.clock.now())
-    const counts = await this.assignments.countByMissions(missions.map((m) => m.id))
-    return missions.map((mission) => ({ mission, appliedCount: counts.get(mission.id) ?? 0 }))
+    const now = this.clock.now()
+    // 終わっていない案件に加えて、作業中・承認待ちの人が残る案件は終了後も出す
+    // （退勤が遅れても、企業が確認できないまま自動で確定しないように）
+    const current = await this.missions.listNotEnded(now)
+    const unsettled = await this.assignments.findUnsettled()
+    const currentIds = new Set(current.map((m) => m.id))
+    const lingering = await this.missions.findByIds([
+      ...new Set(unsettled.map((a) => a.missionId).filter((id) => !currentIds.has(id))),
+    ])
+    const missions = [...lingering, ...current].sort((a, b) => a.startsAt - b.startsAt)
+    const all = await this.assignments.findByMissions(missions.map((m) => m.id))
+    const workers = await this.workers.findByIds([...new Set(all.map((a) => a.workerId))])
+    const workerById = new Map(workers.map((w) => [w.id, w]))
+    return missions.map((mission) => {
+      const crew = all
+        .filter((a) => a.missionId === mission.id && holdsSeat(a.status))
+        .flatMap((a) => {
+          const worker = workerById.get(a.workerId)
+          return worker ? [{ assignment: settle(a, mission, now), worker }] : []
+        })
+        .sort((a, b) => a.assignment.appliedAt - b.assignment.appliedAt)
+      return { mission, appliedCount: crew.length, crew }
+    })
   }
 }

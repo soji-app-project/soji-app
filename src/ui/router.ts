@@ -16,7 +16,7 @@ export const router = createRouter({
     {
       path: '/site',
       name: 'site',
-      component: () => import('./pages/SiteMissionsPage.vue'),
+      component: () => import('./pages/SitePage.vue'),
       meta: { theme: 'site' },
     },
     { path: '/:rest(.*)*', redirect: '/' },

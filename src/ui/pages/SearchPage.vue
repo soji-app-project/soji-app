@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import type { GeoBounds, GeoPoint } from '@/domain/geo'
+import { meetsRank } from '@/domain/rank'
 import { api } from '../api/client'
 import MissionCard from '../components/MissionCard.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -8,37 +11,154 @@ import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
 import { useNow } from '../composables/use-now'
 
-const filter = reactive({ area: '', minRewardYen: '', maxWalkMinutes: '', onlyApplicable: false })
+// 地図は大きいので、地図を開いたときにだけ読み込む
+const mapFailed = ref(false)
+const MissionMap = defineAsyncComponent({
+  loader: () => import('../components/MissionMap.vue'),
+  onError: (_error, _retry, fail) => {
+    mapFailed.value = true
+    fail()
+  },
+})
+
+// 範囲の絞り方: なし / 現在地から半径 km / 地図の表示範囲
+type Range = '' | 'near1' | 'near3' | 'near5' | 'map'
+const RADIUS_KM: Record<string, number> = { near1: 1, near3: 3, near5: 5 }
+
+const filter = reactive({
+  area: '',
+  minRewardYen: '',
+  maxWalkMinutes: '',
+  onlyApplicable: false,
+  range: '' as Range,
+})
 const knownAreas = ref<string[]>([])
 const now = useNow(30_000)
+const router = useRouter()
+
+const showMap = ref(false)
+const here = ref<GeoPoint | null>(null)
+const locating = ref(false)
+const locationError = ref<string | null>(null)
+// 絞り込みに使っている地図の範囲と、地図がいま表示している範囲
+const appliedBounds = ref<GeoBounds | null>(null)
+const currentBounds = ref<GeoBounds | null>(null)
 
 const me = useAsync(() => api.me())
-const search = useAsync(() =>
-  api.searchMissions({
+const search = useAsync(() => {
+  const radiusKm = RADIUS_KM[filter.range]
+  const b = filter.range === 'map' ? appliedBounds.value : null
+  return api.searchMissions({
     area: filter.area || undefined,
     minRewardYen: filter.minRewardYen ? Number(filter.minRewardYen) : undefined,
     maxWalkMinutes: filter.maxWalkMinutes ? Number(filter.maxWalkMinutes) : undefined,
     onlyApplicable: filter.onlyApplicable ? 'true' : undefined,
-  }),
-)
+    bbox: b ? [b.west, b.south, b.east, b.north].map((n) => n.toFixed(5)).join(',') : undefined,
+    near: radiusKm && here.value ? `${here.value.lat},${here.value.lng}` : undefined,
+    radiusKm: radiusKm && here.value ? radiusKm : undefined,
+  })
+})
 
 const missions = computed(() => search.data.value?.missions ?? [])
+const lockedIds = computed(() => {
+  const rank = me.data.value?.rank
+  return rank ? missions.value.filter((m) => !meetsRank(rank, m.requiredRank)).map((m) => m.id) : []
+})
 const filtering = computed(
   () =>
     filter.area !== '' ||
     filter.minRewardYen !== '' ||
     filter.maxWalkMinutes !== '' ||
-    filter.onlyApplicable,
+    filter.onlyApplicable ||
+    filter.range !== '',
 )
 
 // エリアの選択肢は、これまでに見えた案件のエリアを足し合わせて作る
 watch(missions, (list) => {
   knownAreas.value = [...new Set([...knownAreas.value, ...list.map((m) => m.area)])].sort()
 })
-watch(filter, () => void search.run())
+
+function locate(): Promise<GeoPoint | null> {
+  return new Promise((resolve) => {
+    if (!('geolocation' in navigator)) return resolve(null)
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
+    )
+  })
+}
+
+// 範囲の選び方が変わったら、要るもの（現在地・地図）をそろえてから検索する
+watch(
+  () => filter.range,
+  async (range) => {
+    locationError.value = null
+    if (range in RADIUS_KM) {
+      // 移動しているかもしれないので、選ぶたびに現在地を取り直す
+      locating.value = true
+      here.value = await locate()
+      locating.value = false
+      if (!here.value) {
+        locationError.value =
+          '現在地を取得できませんでした。端末の設定で位置情報を許可するか、地図から範囲を選んでください'
+        filter.range = ''
+        return
+      }
+    }
+    if (range === 'map') {
+      showMap.value = true
+      // 地図がまだ出ていなければ、表示範囲が届いたとき（onMapMoved）に絞り込む
+      appliedBounds.value ??= currentBounds.value
+    } else appliedBounds.value = null
+    void search.run()
+  },
+)
+watch(
+  () => [filter.area, filter.minRewardYen, filter.maxWalkMinutes, filter.onlyApplicable],
+  () => void search.run(),
+)
+
+function onMapMoved(bounds: GeoBounds): void {
+  currentBounds.value = bounds
+  if (filter.range === 'map' && !appliedBounds.value) {
+    appliedBounds.value = bounds
+    void search.run()
+  }
+}
+
+// 「この範囲で探す」: 地図がいま表示している範囲で絞り込む
+function searchThisArea(): void {
+  if (!currentBounds.value) return
+  appliedBounds.value = currentBounds.value
+  if (filter.range === 'map') void search.run()
+  else filter.range = 'map'
+}
+
+// 案件が複数ある場所の札を押したら、その場所の案件だけに絞って一覧を見せる
+const listTop = ref<HTMLElement | null>(null)
+function searchAtPlace(point: GeoPoint): void {
+  const d = 0.0003
+  appliedBounds.value = {
+    west: point.lng - d,
+    south: point.lat - d,
+    east: point.lng + d,
+    north: point.lat + d,
+  }
+  if (filter.range === 'map') void search.run()
+  else filter.range = 'map'
+  listTop.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 function reset(): void {
-  Object.assign(filter, { area: '', minRewardYen: '', maxWalkMinutes: '', onlyApplicable: false })
+  appliedBounds.value = null
+  Object.assign(filter, {
+    area: '',
+    minRewardYen: '',
+    maxWalkMinutes: '',
+    onlyApplicable: false,
+    range: '',
+  })
 }
 
 onMounted(() => {
@@ -77,12 +197,60 @@ onMounted(() => {
         <option value="10">徒歩 10 分以内</option>
       </select>
     </label>
+    <label class="filter__field filter__field--wide">
+      <span class="filter__label">近さ</span>
+      <select v-model="filter.range" class="filter__select" :disabled="locating">
+        <option value="">指定なし</option>
+        <option value="near1">現在地から 1 km 以内</option>
+        <option value="near3">現在地から 3 km 以内</option>
+        <option value="near5">現在地から 5 km 以内</option>
+        <option value="map">地図に表示している範囲</option>
+      </select>
+    </label>
+    <button type="button" class="filter__map" :aria-pressed="showMap" @click="showMap = !showMap">
+      {{ showMap ? '地図を閉じる' : '地図で探す' }}
+    </button>
+    <p v-if="locating" class="filter__msg" role="status">現在地を確認しています</p>
+    <p v-if="locationError" class="filter__msg filter__msg--warn" role="alert">
+      {{ locationError }}
+    </p>
     <label class="filter__toggle">
       <input v-model="filter.onlyApplicable" type="checkbox" class="filter__check" />
       <span>今のランクで出撃できるものだけ</span>
     </label>
   </form>
 
+  <section v-if="showMap" class="mapbox" aria-label="地図で探す">
+    <p v-if="mapFailed" class="mapbox__failed" role="alert">
+      地図を読み込めませんでした。下の一覧と「近さ」の条件で探せます。
+    </p>
+    <template v-else>
+      <p class="mapbox__hint">
+        地図を動かして「この範囲で探す」を押すと、下の一覧が地図の範囲のミッションだけになります。
+      </p>
+      <button
+        type="button"
+        class="mapbox__apply"
+        :disabled="!currentBounds"
+        @click="searchThisArea"
+      >
+        この範囲で探す
+      </button>
+      <div class="mapbox__frame">
+        <MissionMap
+          :missions="missions"
+          :locked-ids="lockedIds"
+          :here="here"
+          @select="(id) => router.push({ name: 'mission', params: { id } })"
+          @place="searchAtPlace"
+          @moved="onMapMoved"
+          @failed="mapFailed = true"
+        />
+      </div>
+    </template>
+  </section>
+
+  <div ref="listTop" />
   <p v-if="!search.loading.value && !search.error.value" class="count" aria-live="polite">
     <span class="count__num">{{ missions.length }}</span> 件{{ filtering ? '（絞り込み中）' : '' }}
   </p>
@@ -104,7 +272,12 @@ onMounted(() => {
 
   <ul v-if="!search.error.value" class="list">
     <li v-for="mission in missions" :key="mission.id">
-      <MissionCard :mission="mission" :worker-rank="me.data.value?.rank ?? null" :now="now" />
+      <MissionCard
+        :mission="mission"
+        :worker-rank="me.data.value?.rank ?? null"
+        :now="now"
+        :here="filter.range in RADIUS_KM ? here : null"
+      />
     </li>
   </ul>
 </template>
@@ -127,6 +300,10 @@ onMounted(() => {
   min-width: 0;
 }
 
+.filter__field--wide {
+  grid-column: span 2;
+}
+
 .filter__label {
   font-size: 13px;
   color: var(--text-dim);
@@ -141,6 +318,32 @@ onMounted(() => {
   background: var(--bg-inset);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
+}
+
+.filter__map {
+  align-self: end;
+  height: var(--tap-min);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.filter__map[aria-pressed='true'] {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.filter__msg {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.filter__msg--warn {
+  color: var(--warn);
 }
 
 .filter__toggle {
@@ -176,6 +379,39 @@ onMounted(() => {
   border-left: 3px solid var(--accent-ink);
   border-bottom: 3px solid var(--accent-ink);
   transform: rotate(-45deg);
+}
+
+.mapbox {
+  margin-top: var(--space-3);
+}
+
+.mapbox__frame {
+  position: relative;
+}
+
+.mapbox__failed {
+  padding: var(--space-3);
+  font-size: 14px;
+  color: var(--warn);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+}
+
+.mapbox__apply {
+  width: 100%;
+  min-height: var(--tap-min);
+  margin-bottom: var(--space-2);
+  font-weight: 800;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius);
+}
+
+.mapbox__hint {
+  margin-bottom: var(--space-2);
+  font-size: 13px;
+  color: var(--text-dim);
 }
 
 .count {

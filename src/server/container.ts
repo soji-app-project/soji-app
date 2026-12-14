@@ -1,3 +1,5 @@
+import { CancelAssignment } from '@/application/usecase/cancel-assignment'
+import { ReviewAssignment } from '@/application/usecase/review-assignment'
 import { ApplyToMission } from '@/application/usecase/apply-to-mission'
 import { CheckIn } from '@/application/usecase/check-in'
 import { CheckOut } from '@/application/usecase/check-out'
@@ -32,8 +34,10 @@ export function createContainer(env: Env) {
     applyToMission: new ApplyToMission(missions, assignments, workers, clock, ids),
     listMyAssignments,
     checkIn: new CheckIn(missions, assignments, clock),
-    checkOut: new CheckOut(assignments, clock),
-    listSiteMissions: new ListSiteMissions(missions, assignments, clock),
+    checkOut: new CheckOut(missions, assignments, clock),
+    cancelAssignment: new CancelAssignment(missions, assignments, clock),
+    reviewAssignment: new ReviewAssignment(missions, assignments, clock),
+    listSiteMissions: new ListSiteMissions(missions, assignments, workers, clock),
     replenishDemoMissions: new ReplenishDemoMissions(missions, clock, ids),
   }
 }

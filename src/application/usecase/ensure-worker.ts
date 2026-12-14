@@ -18,7 +18,7 @@ export class EnsureWorker {
     const id = this.ids.next()
     const worker: Worker = {
       id,
-      name: `パイロット-${id.slice(0, 4).toUpperCase()}`,
+      name: `ワーカー-${id.slice(0, 4).toUpperCase()}`,
       rank: 'B',
       createdAt: this.clock.now(),
     }

@@ -9,7 +9,7 @@ import PrimaryButton from '../components/PrimaryButton.vue'
 import RankBadge from '../components/RankBadge.vue'
 import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
-import { formatDay, formatTimeRange, formatYen } from '../lib/format'
+import { directionsUrl, formatDay, formatTimeRange, formatYen } from '../lib/format'
 import { messageFor } from '../lib/messages'
 
 const props = defineProps<{ id: string }>()
@@ -21,6 +21,8 @@ const applyError = ref<string | null>(null)
 const BLOCKED_LABEL: Record<ApplyErrorCode, string> = {
   CLOSED: '受付は終了しました',
   ALREADY_APPLIED: '出撃登録済み',
+  WITHDRAWN: '取り消したミッションです',
+  TIME_OVERLAP: '時間が重なっています',
   RANK_TOO_LOW: 'ランクが足りません',
   FULL: '満員です',
 }
@@ -95,6 +97,14 @@ onMounted(() => void detail.run())
         <dt>募集</dt>
         <dd>{{ mission.capacity }} 名（残り {{ seatsLeft }} 枠）</dd>
       </div>
+      <div class="facts__row">
+        <dt>道順</dt>
+        <dd>
+          <a class="facts__map" :href="directionsUrl(mission)" target="_blank" rel="noopener">
+            Google マップで道順を見る
+          </a>
+        </dd>
+      </div>
       <div class="facts__row facts__row--block">
         <dt>作業内容</dt>
         <dd>{{ mission.description }}</dd>
@@ -107,11 +117,20 @@ onMounted(() => void detail.run())
           <p class="launch__done">出撃登録が完了しました</p>
           <p class="launch__hint">当日は現場の QR を読み取ると作業を開始できます。</p>
         </template>
+        <p v-else-if="myStatus === 'cancelled'" class="launch__hint">
+          このミッションは取り消し済みです。応募し直すことはできません。
+        </p>
+        <p v-else-if="myStatus === 'no_show'" class="launch__hint">
+          このミッションは到着の記録が無いまま終了しました。
+        </p>
         <p v-else class="launch__done">このミッションには出撃済みです</p>
         <NextLink to="/sorties" class="launch__link">ミッション一覧で確認する</NextLink>
       </HudPanel>
       <template v-else>
         <p v-if="applyError" class="launch__error" role="alert">{{ applyError }}</p>
+        <p v-if="detail.data.value?.blockedBy === 'TIME_OVERLAP'" class="launch__reason">
+          出撃予定の別のミッションと時間が重なっています。先にそちらを取り消すと出撃できます
+        </p>
         <p v-if="detail.data.value?.blockedBy === 'RANK_TOO_LOW'" class="launch__reason">
           あなたのランクは {{ detail.data.value.workerRank }} です。ランク
           {{ mission.requiredRank }} 以上で出撃できます
@@ -192,14 +211,24 @@ onMounted(() => void detail.run())
 }
 
 .facts__row dt {
+  align-self: center;
   font-size: 13px;
   color: var(--text-dim);
-  padding-top: 2px;
 }
 
 .facts__row--block {
   grid-template-columns: 1fr;
   gap: var(--space-1);
+}
+
+.facts__map {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .facts__time {
@@ -209,6 +238,8 @@ onMounted(() => void detail.run())
 
 .launch {
   position: sticky;
+  padding-top: var(--space-3);
+  background: var(--bg);
   bottom: calc(var(--nav-height) + var(--space-3) + env(safe-area-inset-bottom));
   margin-top: var(--space-5);
 }
@@ -231,9 +262,8 @@ onMounted(() => void detail.run())
 }
 
 .launch__reason {
-  margin-bottom: var(--space-2);
+  margin: var(--space-3) 0;
   font-size: 14px;
-  text-align: center;
   color: var(--text);
 }
 

@@ -1,0 +1,697 @@
+<script setup lang="ts">
+import QRCode from 'qrcode'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import type { CrewMemberDto, SiteMissionDto } from '@/contract/api'
+import { partialPayYen } from '@/domain/assignment'
+import { api } from '../api/client'
+import StateBlock from '../components/StateBlock.vue'
+import { useAsync } from '../composables/use-async'
+import { useNow } from '../composables/use-now'
+import { formatDay, formatTime, formatTimeRange, formatYen } from '../lib/format'
+import { messageFor } from '../lib/messages'
+
+// 合言葉つきの URL（/site?key=...）で開く
+const route = useRoute()
+const siteKey = typeof route.query.key === 'string' ? route.query.key : ''
+const list = useAsync(() => api.siteMissions(siteKey))
+const now = useNow()
+
+const tab = ref<'status' | 'qr'>('status')
+const missions = computed(() => list.data.value?.missions ?? [])
+
+interface Row {
+  mission: SiteMissionDto
+  member: CrewMemberDto
+}
+const rows = computed<Row[]>(() =>
+  missions.value.flatMap((mission) => mission.crew.map((member) => ({ mission, member }))),
+)
+const waiting = computed(() => rows.value.filter((r) => r.member.assignment.status === 'completed'))
+const workingCount = computed(
+  () => rows.value.filter((r) => r.member.assignment.status === 'working').length,
+)
+const comingCount = computed(
+  () => rows.value.filter((r) => r.member.assignment.status === 'applied').length,
+)
+
+const STATUS_LABEL: Record<CrewMemberDto['assignment']['status'], string> = {
+  applied: 'これから来ます',
+  working: '作業中です',
+  completed: '確認をお願いします',
+  approved: '支払いが確定しました',
+  cancelled: '取り消されました',
+  no_show: '来ませんでした',
+}
+
+// 退勤した人の確認: 押したボタンの結果を送り、一覧を読み直す
+const busyId = ref<string | null>(null)
+const askingPartialId = ref<string | null>(null)
+const reviewError = ref<{ id: string; message: string } | null>(null)
+
+async function review(id: string, decision: 'approve' | 'partial'): Promise<void> {
+  if (busyId.value) return
+  busyId.value = id
+  reviewError.value = null
+  try {
+    await api.review(siteKey, id, decision)
+    askingPartialId.value = null
+  } catch (e) {
+    reviewError.value = { id, message: messageFor(e) }
+  }
+  await list.run()
+  busyId.value = null
+}
+
+// 確認しようとした相手が一覧から消えたとき（先に自動で承認されたとき）のお知らせ
+const orphanError = computed(() => {
+  const error = reviewError.value
+  if (!error || waiting.value.some((r) => r.member.assignment.id === error.id)) return null
+  return 'すでに自動で承認されていたため、変更できませんでした。'
+})
+
+function workedMinutes(member: CrewMemberDto): number {
+  const { checkedInAt, checkedOutAt } = member.assignment
+  return checkedInAt !== null && checkedOutAt !== null
+    ? Math.round((checkedOutAt - checkedInAt) / 60_000)
+    : 0
+}
+
+function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return h > 0 ? `${h} 時間 ${m} 分` : `${m} 分`
+}
+
+// 「作業が終わっていない」を選んだときに変わる額の見込み
+function partialAmount(row: Row): number {
+  const { checkedInAt, checkedOutAt } = row.member.assignment
+  return checkedInAt !== null && checkedOutAt !== null
+    ? partialPayYen(row.mission, checkedInAt, checkedOutAt)
+    : 0
+}
+
+// 自動で承認されるまでの残り（秒まで出すと落ち着いて読めないので、分に切り上げる）
+function autoApproveIn(member: CrewMemberDto): number {
+  const dueAt = member.assignment.autoApprovalDueAt
+  return dueAt === null ? 0 : Math.max(1, Math.ceil((dueAt - now.value) / 60_000))
+}
+
+// QR には到着確認コードつきの URL を入れる（アプリ内の読み取りでも標準カメラでも読める）
+const qrById = ref<Record<string, string>>({})
+watch(missions, async (items) => {
+  const entries = await Promise.all(
+    items
+      .filter((m) => !qrById.value[m.id])
+      .map(async (m) => {
+        const url = `${location.origin}/sorties?c=${encodeURIComponent(m.checkinCode)}`
+        const image = await QRCode.toDataURL(url, {
+          margin: 2,
+          width: 480,
+          errorCorrectionLevel: 'M',
+        })
+        return [m.id, image] as const
+      }),
+  )
+  if (entries.length > 0) qrById.value = { ...qrById.value, ...Object.fromEntries(entries) }
+})
+
+const print = (): void => window.print()
+
+// 開いているあいだは 20 秒ごとに最新の状態にする
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  void list.run()
+  timer = setInterval(() => {
+    if (!busyId.value && !askingPartialId.value) void list.run()
+  }, 20_000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+</script>
+
+<template>
+  <div class="page">
+    <header class="top">
+      <p class="top__brand">SOJI 企業ページ（お試し版）</p>
+      <h1 class="top__title">清掃の受付と確認</h1>
+    </header>
+
+    <nav class="tabs" aria-label="表示の切り替え">
+      <button
+        type="button"
+        class="tabs__item"
+        :aria-current="tab === 'status' ? 'page' : undefined"
+        @click="tab = 'status'"
+      >
+        {{ tab === 'status' ? '作業の状況（表示中）' : '作業の状況を見る' }}
+      </button>
+      <button
+        type="button"
+        class="tabs__item"
+        :aria-current="tab === 'qr' ? 'page' : undefined"
+        @click="tab = 'qr'"
+      >
+        {{ tab === 'qr' ? '入口に貼る QR コード（表示中）' : '入口に貼る QR コードを見る' }}
+      </button>
+    </nav>
+
+    <StateBlock
+      :loading="list.loading.value && !list.data.value"
+      :error="list.data.value ? null : list.error.value"
+      :empty="list.data.value && missions.length === 0 ? '掲載中の案件はありません' : null"
+      @retry="list.run()"
+    />
+    <p v-if="list.data.value && list.error.value" class="alert" role="alert">
+      最新の状態を読み込めませんでした。{{ list.error.value }}
+    </p>
+    <p v-if="orphanError" class="alert" role="alert">{{ orphanError }}</p>
+
+    <template v-if="tab === 'status' && missions.length > 0">
+      <ul class="summary" aria-label="いまの状況">
+        <li class="summary__item" :class="{ 'summary__item--attention': waiting.length > 0 }">
+          <span class="summary__label">確認が必要</span>
+          <span class="summary__value">{{ waiting.length }}<small>件</small></span>
+        </li>
+        <li class="summary__item">
+          <span class="summary__label">作業中</span>
+          <span class="summary__value">{{ workingCount }}<small>名</small></span>
+        </li>
+        <li class="summary__item">
+          <span class="summary__label">これから来る</span>
+          <span class="summary__value">{{ comingCount }}<small>名</small></span>
+        </li>
+      </ul>
+
+      <section v-if="waiting.length > 0" class="section" aria-labelledby="review-title">
+        <h2 id="review-title" class="section__title">作業の確認をお願いします</h2>
+        <p class="section__lead">
+          内容を確かめて「承認する」を押してください。何もしない場合は、退勤の 15
+          分後に自動で承認されます。
+        </p>
+        <ul class="cards">
+          <li v-for="row in waiting" :key="row.member.assignment.id" class="review">
+            <p class="review__who">
+              {{ row.member.workerName }}
+              <span class="review__rank">ランク {{ row.member.workerRank }}</span>
+            </p>
+            <p class="review__what">{{ row.mission.title }}（{{ row.mission.siteName }}）</p>
+            <dl class="review__facts">
+              <div>
+                <dt>到着</dt>
+                <dd>{{ formatTime(row.member.assignment.checkedInAt ?? 0) }}</dd>
+              </div>
+              <div>
+                <dt>退勤</dt>
+                <dd>{{ formatTime(row.member.assignment.checkedOutAt ?? 0) }}</dd>
+              </div>
+              <div>
+                <dt>働いた時間</dt>
+                <dd>{{ formatDuration(workedMinutes(row.member)) }}</dd>
+              </div>
+              <div>
+                <dt>本人の申告</dt>
+                <dd>
+                  {{
+                    row.member.assignment.outcome === 'partial' ? '途中で終えた' : 'すべて終わった'
+                  }}
+                </dd>
+              </div>
+              <div class="review__pay">
+                <dt>支払う額</dt>
+                <dd>{{ formatYen(row.member.assignment.payYen ?? 0) }}</dd>
+              </div>
+            </dl>
+            <p class="review__auto">
+              あと 約
+              {{ autoApproveIn(row.member) }}
+              分で自動で承認されます。承認すると額が確定し、あとから変更できません。
+            </p>
+
+            <p
+              v-if="reviewError && reviewError.id === row.member.assignment.id"
+              class="alert"
+              role="alert"
+            >
+              {{ reviewError.message }}
+            </p>
+
+            <div v-if="askingPartialId === row.member.assignment.id" class="confirm">
+              <p class="confirm__text">
+                支払う額が <strong>{{ formatYen(partialAmount(row)) }}</strong>
+                （働いた時間のぶん）に変わります。よろしいですか。
+              </p>
+              <div class="review__actions">
+                <button
+                  type="button"
+                  class="btn btn--danger"
+                  :disabled="busyId !== null"
+                  @click="review(row.member.assignment.id, 'partial')"
+                >
+                  はい、額を変えて確定する
+                </button>
+                <button type="button" class="btn btn--plain" @click="askingPartialId = null">
+                  やめる
+                </button>
+              </div>
+            </div>
+            <div v-else class="review__actions">
+              <button
+                type="button"
+                class="btn btn--main"
+                :disabled="busyId !== null"
+                @click="review(row.member.assignment.id, 'approve')"
+              >
+                承認する
+              </button>
+              <button
+                v-if="row.member.assignment.outcome === 'done'"
+                type="button"
+                class="btn btn--plain"
+                :disabled="busyId !== null"
+                @click="askingPartialId = row.member.assignment.id"
+              >
+                作業が終わっていない
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="section" aria-labelledby="missions-title">
+        <h2 id="missions-title" class="section__title">案件ごとの状況</h2>
+        <p class="section__lead">ランクは清掃の熟練度です（高い順に S・A・B・C）。</p>
+        <ul class="cards">
+          <li v-for="m in missions" :key="m.id" class="mission">
+            <p class="mission__when">
+              {{ formatDay(m.startsAt) }} {{ formatTimeRange(m.startsAt, m.endsAt) }}
+            </p>
+            <h3 class="mission__title">{{ m.title }}</h3>
+            <p class="mission__site">
+              {{ m.companyName }}・{{ m.siteName }} ／ 応募 {{ m.appliedCount }} 名（募集
+              {{ m.capacity }} 名）
+            </p>
+            <p v-if="m.crew.length === 0" class="mission__none">まだ応募はありません</p>
+            <ul v-else class="crew">
+              <li v-for="member in m.crew" :key="member.assignment.id" class="crew__row">
+                <span class="crew__name">
+                  {{ member.workerName }}（ランク {{ member.workerRank }}）
+                </span>
+                <span class="status" :class="`status--${member.assignment.status}`">
+                  {{ STATUS_LABEL[member.assignment.status] }}
+                  <template v-if="member.assignment.status === 'approved'">
+                    {{ formatYen(member.assignment.payYen ?? 0) }}
+                  </template>
+                </span>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </section>
+    </template>
+
+    <template v-if="tab === 'qr' && missions.length > 0">
+      <section class="section" aria-labelledby="qr-title">
+        <div class="section__head">
+          <h2 id="qr-title" class="section__title">入口に貼る QR コード</h2>
+          <button type="button" class="btn btn--main section__print" @click="print">
+            このページを印刷する
+          </button>
+        </div>
+        <p class="section__lead">
+          ワーカーが現場に着いたら、この QR
+          コードを読み取って作業を始めます。印刷して入口に貼ってください。
+        </p>
+        <ul class="cards">
+          <li v-for="m in missions" :key="m.id" class="qr">
+            <img
+              v-if="qrById[m.id]"
+              class="qr__image"
+              :src="qrById[m.id]"
+              :alt="`${m.title} の到着確認 QR コード`"
+              width="260"
+              height="260"
+            />
+            <div class="qr__text">
+              <p class="mission__when">
+                {{ formatDay(m.startsAt) }} {{ formatTimeRange(m.startsAt, m.endsAt) }}
+              </p>
+              <h3 class="mission__title">{{ m.title }}</h3>
+              <p class="mission__site">{{ m.companyName }}・{{ m.siteName }}</p>
+              <p class="qr__code-label">読み取れないときにワーカーへ伝えるコード</p>
+              <p class="qr__code">{{ m.checkinCode }}</p>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+  line-height: 1.7;
+}
+
+.top__brand {
+  font-size: 1em;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.top__title {
+  font-size: 1.7em;
+  line-height: 1.3;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.tabs__item {
+  min-height: 64px;
+  padding: var(--space-2) var(--space-3);
+  font-size: 1.05em;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--bg);
+  border: 3px solid var(--accent);
+  border-radius: 10px;
+}
+
+.tabs__item[aria-current='page'] {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.alert {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  font-weight: 700;
+  color: var(--warn);
+  border: 2px solid var(--warn);
+  border-radius: 8px;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.summary__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg-raised);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+}
+
+.summary__item--attention {
+  background: var(--attention-bg);
+  border-color: var(--attention-line);
+}
+
+.summary__label {
+  font-size: 1em;
+  font-weight: 700;
+}
+
+.summary__value {
+  font-size: 1.8em;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.summary__value small {
+  margin-left: 4px;
+  font-size: 0.5em;
+  font-weight: 700;
+}
+
+.section {
+  margin-top: var(--space-5);
+}
+
+.section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.section__title {
+  font-size: 1.35em;
+  line-height: 1.4;
+}
+
+.section__lead {
+  margin-top: var(--space-2);
+  color: var(--text-dim);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.review {
+  padding: var(--space-5);
+  background: var(--attention-bg);
+  border: 3px solid var(--attention-line);
+  border-radius: 10px;
+}
+
+.review__who {
+  font-size: 1.3em;
+  font-weight: 800;
+}
+
+.review__rank {
+  margin-left: var(--space-2);
+  font-size: 0.75em;
+  font-weight: 700;
+}
+
+.review__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.review__facts dt {
+  font-size: 1em;
+  color: var(--text);
+}
+
+.review__facts dd {
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+.review__pay dd {
+  font-size: 1.5em;
+}
+
+.review__auto {
+  margin-top: var(--space-3);
+  font-weight: 700;
+}
+
+.review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.confirm {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  background: var(--bg);
+  border: 2px solid var(--warn);
+  border-radius: 8px;
+}
+
+.confirm__text {
+  font-weight: 700;
+}
+
+.btn {
+  min-height: 64px;
+  padding: var(--space-2) var(--space-5);
+  font-size: 1.1em;
+  font-weight: 800;
+  border-radius: 10px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn--main {
+  flex: 1 1 220px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 3px solid var(--accent);
+}
+
+.btn--plain {
+  flex: 1 1 220px;
+  color: var(--text);
+  background: var(--bg);
+  border: 3px solid var(--line-strong);
+}
+
+.btn--danger {
+  flex: 1 1 220px;
+  color: var(--bg);
+  background: var(--warn);
+  border: 3px solid var(--warn);
+}
+
+.section__print {
+  flex: 0 0 auto;
+}
+
+.mission,
+.qr {
+  padding: var(--space-5);
+  border: 2px solid var(--line-strong);
+  border-radius: 10px;
+  break-inside: avoid;
+}
+
+.mission__when {
+  font-weight: 700;
+}
+
+.mission__title {
+  font-size: 1.25em;
+  line-height: 1.4;
+}
+
+.mission__site,
+.mission__none {
+  color: var(--text-dim);
+}
+
+.mission__none {
+  margin-top: var(--space-3);
+}
+
+.crew {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.crew__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.crew__name {
+  font-weight: 700;
+}
+
+/* 状態の表示（押せるものに見えないよう、枠を付けず印と文字だけにする） */
+.status {
+  font-weight: 700;
+}
+
+.status::before {
+  content: '●';
+  margin-right: 6px;
+}
+
+.status--applied {
+  color: var(--text-dim);
+}
+
+.status--working {
+  color: var(--accent);
+}
+
+.status--completed {
+  color: var(--attention-line);
+}
+
+.status--approved {
+  color: var(--ok);
+}
+
+.status--no_show,
+.status--cancelled {
+  color: var(--warn);
+}
+
+.qr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+
+.qr__image {
+  width: 260px;
+  height: 260px;
+  border: 1px solid var(--line);
+}
+
+.qr__text {
+  flex: 1;
+  min-width: 260px;
+}
+
+.qr__code-label {
+  margin-top: var(--space-4);
+  color: var(--text-dim);
+}
+
+.qr__code {
+  font-family: var(--font-hud);
+  font-size: 2.2em;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+@media (max-width: 560px) {
+  .summary {
+    grid-template-columns: 1fr;
+  }
+
+  .tabs {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .top,
+  .tabs,
+  .section__print,
+  .section__lead {
+    display: none;
+  }
+}
+</style>

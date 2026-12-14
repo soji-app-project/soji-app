@@ -1,3 +1,4 @@
+import type { SiteMission } from '@/application/usecase/list-site-missions'
 import type { AssignmentDto, MissionDto, SiteMissionDto } from '@/contract/api'
 import { autoApprovalDueAt, type Assignment } from '@/domain/assignment'
 import type { Mission } from '@/domain/mission'
@@ -13,6 +14,8 @@ export function toMissionDto(mission: Mission, appliedCount: number): MissionDto
     area: mission.area,
     nearestStation: mission.nearestStation,
     walkMinutes: mission.walkMinutes,
+    lat: mission.lat,
+    lng: mission.lng,
     rewardYen: mission.rewardYen,
     requiredRank: mission.requiredRank,
     startsAt: mission.startsAt,
@@ -22,8 +25,16 @@ export function toMissionDto(mission: Mission, appliedCount: number): MissionDto
   }
 }
 
-export function toSiteMissionDto(mission: Mission, appliedCount: number): SiteMissionDto {
-  return { ...toMissionDto(mission, appliedCount), checkinCode: mission.checkinCode }
+export function toSiteMissionDto(site: SiteMission): SiteMissionDto {
+  return {
+    ...toMissionDto(site.mission, site.appliedCount),
+    checkinCode: site.mission.checkinCode,
+    crew: site.crew.map(({ assignment, worker }) => ({
+      assignment: toAssignmentDto(assignment),
+      workerName: worker.name,
+      workerRank: worker.rank,
+    })),
+  }
 }
 
 export function toAssignmentDto(assignment: Assignment): AssignmentDto {
@@ -36,5 +47,8 @@ export function toAssignmentDto(assignment: Assignment): AssignmentDto {
     checkedOutAt: assignment.checkedOutAt,
     approvedAt: assignment.approvedAt,
     autoApprovalDueAt: autoApprovalDueAt(assignment),
+    outcome: assignment.outcome,
+    payYen: assignment.payYen,
+    cancelKind: assignment.cancelKind,
   }
 }

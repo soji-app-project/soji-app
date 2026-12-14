@@ -7,6 +7,10 @@ CREATE TABLE `assignments` (
 	`checked_in_at` integer,
 	`checked_out_at` integer,
 	`approved_at` integer,
+	`outcome` text,
+	`pay_yen` integer,
+	`cancelled_at` integer,
+	`cancel_kind` text,
 	FOREIGN KEY (`mission_id`) REFERENCES `missions`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`worker_id`) REFERENCES `workers`(`id`) ON UPDATE no action ON DELETE no action
 );
@@ -22,6 +26,8 @@ CREATE TABLE `missions` (
 	`area` text NOT NULL,
 	`nearest_station` text NOT NULL,
 	`walk_minutes` integer NOT NULL,
+	`lat` real NOT NULL,
+	`lng` real NOT NULL,
 	`reward_yen` integer NOT NULL,
 	`required_rank` text NOT NULL,
 	`starts_at` integer NOT NULL,

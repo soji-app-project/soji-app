@@ -1,11 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { MissionDto } from '@/contract/api'
+import { distanceKm, type GeoPoint } from '@/domain/geo'
 import { meetsRank, type Rank } from '@/domain/rank'
 import { formatDay, formatTimeRange, formatUntil, formatYen } from '../lib/format'
 import RankBadge from './RankBadge.vue'
 
-const props = defineProps<{ mission: MissionDto; workerRank: Rank | null; now: number }>()
+const props = defineProps<{
+  mission: MissionDto
+  workerRank: Rank | null
+  now: number
+  // 現在地（分かっているときだけ距離を出す）
+  here?: GeoPoint | null
+}>()
+
+const distance = computed(() =>
+  props.here ? `現在地から 約 ${distanceKm(props.here, props.mission).toFixed(1)} km` : null,
+)
 
 const locked = computed(
   () => props.workerRank !== null && !meetsRank(props.workerRank, props.mission.requiredRank),
@@ -25,10 +36,11 @@ const seatsLeft = computed(() => Math.max(0, props.mission.capacity - props.miss
         {{ mission.area }}<span class="card__sep">/</span>{{ mission.nearestStation }}駅 徒歩
         {{ mission.walkMinutes }} 分
       </span>
-      <span class="card__until">{{ formatUntil(mission.startsAt, now) }}</span>
+      <span class="card__until">開始まで {{ formatUntil(mission.startsAt, now) }}</span>
     </div>
     <h2 class="card__title">{{ mission.title }}</h2>
     <p class="card__company">{{ mission.companyName }}・{{ mission.siteName }}</p>
+    <p v-if="distance" class="card__distance">{{ distance }}</p>
     <div class="card__bottom">
       <div class="card__when">
         <span>{{ formatDay(mission.startsAt) }}</span>
@@ -103,8 +115,14 @@ const seatsLeft = computed(() => Math.max(0, props.mission.capacity - props.miss
 
 .card__company {
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-dim);
+}
+
+.card__distance {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .card__bottom {
@@ -120,7 +138,7 @@ const seatsLeft = computed(() => Math.max(0, props.mission.capacity - props.miss
 .card__when {
   display: flex;
   flex-direction: column;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-dim);
 }
 

@@ -49,3 +49,8 @@ export function extractCheckinCode(scanned: string): string {
   }
   return text.toUpperCase()
 }
+
+// 現在地から現場までの道順を Google マップで開く URL（API キーは要らない）
+export function directionsUrl(point: { lat: number; lng: number }): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lng}`
+}

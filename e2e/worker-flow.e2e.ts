@@ -1,10 +1,26 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { siteMissionListSchema } from '../src/contract/api'
 import { shot } from './shots'
 
 const SOON_TITLE = '客室清掃 12 室（ベッドメイク込み）'
 
-test('探す→出撃→QR で到着→退勤まで 1 人で進められる', async ({ page }) => {
+// 現場に掲示されるコードは企業側の API から取る
+async function checkinCodeOf(page: Page, title: string): Promise<string> {
+  const response = await page.request.get('/api/site/missions')
+  const site = siteMissionListSchema.parse(await response.json())
+  const code = site.missions.find((m) => m.title === title)?.checkinCode
+  expect(code).toBeTruthy()
+  return code ?? ''
+}
+
+async function applyTo(page: Page, title: RegExp): Promise<void> {
+  await page.goto('/')
+  await page.getByRole('link', { name: title }).click()
+  await page.getByRole('button', { name: /出撃する/ }).click()
+  await expect(page.getByText('出撃登録が完了しました')).toBeVisible()
+}
+
+test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進められる', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'ミッションを探す' })).toBeVisible()
   await expect(page.getByRole('link', { name: /客室清掃 12 室/ })).toBeVisible()
@@ -20,6 +36,10 @@ test('探す→出撃→QR で到着→退勤まで 1 人で進められる', as
   await page.getByRole('link', { name: /客室清掃 12 室/ }).click()
   await expect(page.getByRole('heading', { name: 'ミッション詳細' })).toBeVisible()
   await expect(page.getByRole('button', { name: /出撃する/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Google マップで道順を見る' })).toHaveAttribute(
+    'href',
+    /google\.com\/maps\/dir\/\?api=1&destination=35\.6909,139\.7046/,
+  )
   await shot(page, '03-mission-detail')
 
   await page.getByRole('button', { name: /出撃する/ }).click()
@@ -41,27 +61,43 @@ test('探す→出撃→QR で到着→退勤まで 1 人で進められる', as
   await expect(page.getByRole('dialog')).toBeVisible()
   await shot(page, '06-scanner-wrong-code')
 
-  // 現場に掲示されるコードは企業側の API から取る
-  const response = await page.request.get('/api/site/missions')
-  const site = siteMissionListSchema.parse(await response.json())
-  const code = site.missions.find((m) => m.title === SOON_TITLE)?.checkinCode
-  expect(code).toBeTruthy()
-  await page.getByLabel('コードを手で入力する').fill(code ?? '')
+  await page.getByLabel('コードを手で入力する').fill(await checkinCodeOf(page, SOON_TITLE))
   await page.getByRole('button', { name: '到着を記録する' }).click()
   await expect(page.getByRole('button', { name: /作業を終えて退勤する/ })).toBeVisible()
   await shot(page, '07-working')
 
+  // 退勤のときに「やり切った」か「途中で終える」かを選ぶ
   await page.getByRole('button', { name: /作業を終えて退勤する/ }).click()
+  await expect(page.getByRole('dialog', { name: '作業はどこまで終わりましたか' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /途中で終える/ })).toBeVisible()
+  await shot(page, '08-checkout-choice')
+  await page.getByRole('button', { name: /すべてやり切った/ }).click()
   await expect(page.getByText('企業の確認を待っています')).toBeVisible()
-  await shot(page, '08-completed')
+  await expect(page.getByText('完了の申告: ¥7,800')).toBeVisible()
+  await shot(page, '09-completed')
 
   await page.getByRole('link', { name: 'プロフ' }).click()
-  await expect(page.getByText('完了したミッション')).toBeVisible()
-  // 承認待ちの報酬は「確定した報酬」にまだ入らない
-  await expect(page.getByText('1件')).toBeVisible()
+  await expect(page.getByText('確定したミッション')).toBeVisible()
+  // 承認待ちは、確定の件数にも「確定した報酬」にもまだ入らない
+  await expect(page.getByText('0件')).toBeVisible()
   await expect(page.getByText('¥0')).toBeVisible()
   await expect(page.getByText('ほかに承認待ち 1 件')).toBeVisible()
-  await shot(page, '09-profile')
+  await shot(page, '10-profile')
+})
+
+test('途中で終えて退勤すると、働いた時間のぶんの額になる', async ({ page }) => {
+  await applyTo(page, /客室清掃 12 室/)
+  await page.goto('/sorties')
+  await page.getByRole('button', { name: /到着して QR を読み取る/ }).click()
+  await page.getByLabel('コードを手で入力する').fill(await checkinCodeOf(page, SOON_TITLE))
+  await page.getByRole('button', { name: '到着を記録する' }).click()
+  await page.getByRole('button', { name: /作業を終えて退勤する/ }).click()
+
+  await page.getByRole('button', { name: /途中で終える/ }).click()
+
+  // 到着の直後なので、時間ぶんの額は報酬（¥7,800）よりずっと小さい
+  await expect(page.getByText(/途中終了の申告: ¥\d{1,2}$/)).toBeVisible()
+  await shot(page, '11-completed-partial')
 })
 
 test('ランクが足りない案件は出撃ボタンを押せない', async ({ page }) => {
@@ -69,13 +105,87 @@ test('ランクが足りない案件は出撃ボタンを押せない', async ({
   await page.getByRole('link', { name: /大浴場の深夜清掃/ }).click()
   await expect(page.getByRole('button', { name: 'ランクが足りません' })).toBeDisabled()
   await expect(page.getByText('あなたのランクは B です')).toBeVisible()
-  await shot(page, '10-mission-locked')
+  await shot(page, '12-mission-locked')
+})
+
+test('出撃を取り消すと、その案件には応募し直せない', async ({ page }) => {
+  await applyTo(page, /オフィス定期清掃/)
+  await page.goto('/sorties')
+
+  await page.getByRole('button', { name: '出撃を取り消す' }).click()
+  await expect(page.getByRole('dialog', { name: '出撃を取り消しますか' })).toBeVisible()
+  // 開始まで 24 時間を切っている案件なので、記録に残ると知らせる
+  await expect(page.getByText('直前の取り消し」としてプロフィールに記録されます')).toBeVisible()
+  await shot(page, '13-cancel-confirm')
+  await page.getByRole('button', { name: '取り消す', exact: true }).click()
+  await expect(page.getByText('取り消し済み')).toBeVisible()
+  await shot(page, '14-sorties-cancelled')
+
+  await page.goto('/')
+  await page.getByRole('link', { name: /オフィス定期清掃/ }).click()
+  await expect(page.getByText('このミッションは取り消し済みです')).toBeVisible()
+  await expect(page.getByRole('button', { name: /出撃する/ })).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'プロフ' }).click()
+  await expect(page.getByText('直前の取り消し 1 回')).toBeVisible()
+  await shot(page, '15-profile-trust')
 })
 
 test('出撃登録が無いときは探すページへ案内する', async ({ page }) => {
   await page.goto('/sorties')
   await expect(page.getByText('出撃登録したミッションはまだありません')).toBeVisible()
-  await shot(page, '11-sorties-empty')
+  await shot(page, '16-sorties-empty')
   await page.getByRole('link', { name: 'ミッションを探す' }).click()
   await expect(page).toHaveURL('/')
+})
+
+test('地図を開いて、金額の札から詳細へ進める', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '地図で探す' }).click()
+  await expect(page.getByRole('region', { name: 'ミッションの地図' })).toBeVisible()
+  // 同じ建物の 2 件は 1 つの札にまとまる
+  const hotel = page.getByRole('button', { name: /ホテル ルミエール新宿 2 件/ })
+  const office = page.getByRole('button', { name: /オフィス定期清掃.*¥5,200/ })
+  await expect(hotel).toBeVisible()
+  await expect(office).toBeVisible()
+  // 地図の絵が届くのを少し待ってから撮る（届かなくても札は出る）
+  await page.waitForTimeout(4000)
+  await shot(page, '17-search-map')
+
+  // 「近さ」で地図の範囲を選ぶだけで、地図に表示している範囲で絞り込まれる
+  await page.getByLabel('近さ').selectOption('map')
+  await expect(page.getByText('（絞り込み中）')).toBeVisible()
+  await page.getByLabel('近さ').selectOption('')
+
+  // 複数ある場所の札を押すと、その場所の案件だけに絞られる
+  await hotel.dispatchEvent('click')
+  await expect(page.getByText('（絞り込み中）')).toBeVisible()
+  await expect(page.getByRole('link', { name: /スイートルーム特別清掃/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /オフィス定期清掃/ })).toHaveCount(0)
+
+  // 範囲の絞り込みを外すと、ほかの札が戻る
+  await page.getByLabel('近さ').selectOption('')
+
+  // 1 件の札を押すと詳細が開く
+  await office.dispatchEvent('click')
+  await expect(page.getByRole('heading', { name: 'ミッション詳細' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /オフィス定期清掃/ })).toBeVisible()
+})
+
+test.describe('現在地からの距離で絞り込む', () => {
+  // 渋谷駅の近くにいることにする
+  test.use({ geolocation: { latitude: 35.658, longitude: 139.7016 }, permissions: ['geolocation'] })
+
+  test('現在地から 1 km 以内を選ぶと、近くの案件だけになる', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByRole('link', { name: /客室清掃 12 室/ })).toBeVisible()
+
+    await page.getByLabel('近さ').selectOption('near1')
+
+    await expect(page.getByRole('link', { name: /オフィス定期清掃/ })).toBeVisible()
+    await expect(page.getByRole('link', { name: /客室清掃 12 室/ })).toHaveCount(0)
+    await expect(page.getByText('（絞り込み中）')).toBeVisible()
+    await expect(page.getByText(/現在地から 約 0\.\d km/)).toBeVisible()
+    await shot(page, '18-search-near')
+  })
 })

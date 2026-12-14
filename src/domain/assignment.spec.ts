@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { buildAssignment, buildMission, buildWorker, MINUTE, NOW } from '@/testing/fixtures'
+import { buildAssignment, buildMission, buildWorker, HOUR, MINUTE, NOW } from '@/testing/fixtures'
 import {
+  approve,
+  approveAsPartial,
   AUTO_APPROVE_AFTER_MS,
   autoApprovalDueAt,
+  cancel,
+  cancelKindAt,
   checkIn,
   checkOut,
   CHECKIN_OPENS_BEFORE_MS,
   createAssignment,
+  FREE_CANCEL_BEFORE_MS,
+  holdsSeat,
   judgeApplication,
-  settleAutoApproval,
+  partialPayYen,
+  settle,
   summarizeWorkRecord,
 } from './assignment'
 
@@ -17,27 +24,13 @@ describe('judgeApplication', () => {
     worker: buildWorker({ rank: 'B' }),
     mission: buildMission({ requiredRank: 'B', capacity: 2 }),
     appliedCount: 0,
-    alreadyApplied: false,
+    previousStatus: null,
+    hasTimeOverlap: false,
     now: NOW,
   }
 
-  it('正常系: ランクが足り、空きがあり、開始前で未応募の場合、応募できること', () => {
+  it('正常系: ランクが足り、空きがあり、開始前で、未応募で、時間の重なりが無い場合、応募できること', () => {
     expect(judgeApplication(base)).toEqual({ ok: true, value: undefined })
-  })
-
-  it('異常系: 条件が重なった場合、応募済み→締め切り→ランク不足→満員の順で先のものを返すこと', () => {
-    const all = {
-      ...base,
-      worker: buildWorker({ rank: 'C' }),
-      appliedCount: 2,
-      now: base.mission.startsAt,
-    }
-    expect(judgeApplication({ ...all, alreadyApplied: true })).toEqual({
-      ok: false,
-      error: 'ALREADY_APPLIED',
-    })
-    expect(judgeApplication(all)).toEqual({ ok: false, error: 'CLOSED' })
-    expect(judgeApplication({ ...all, now: NOW })).toEqual({ ok: false, error: 'RANK_TOO_LOW' })
   })
 
   it('異常系: 開始時刻を過ぎている場合、CLOSED を返すこと', () => {
@@ -46,9 +39,16 @@ describe('judgeApplication', () => {
   })
 
   it('異常系: すでに応募している場合、ALREADY_APPLIED を返すこと', () => {
-    expect(judgeApplication({ ...base, alreadyApplied: true })).toEqual({
+    expect(judgeApplication({ ...base, previousStatus: 'applied' })).toEqual({
       ok: false,
       error: 'ALREADY_APPLIED',
+    })
+  })
+
+  it('異常系: 一度取り消した案件の場合、WITHDRAWN を返すこと', () => {
+    expect(judgeApplication({ ...base, previousStatus: 'cancelled' })).toEqual({
+      ok: false,
+      error: 'WITHDRAWN',
     })
   })
 
@@ -59,14 +59,41 @@ describe('judgeApplication', () => {
     })
   })
 
+  it('異常系: 働く予定の別の案件と時間が重なる場合、TIME_OVERLAP を返すこと', () => {
+    expect(judgeApplication({ ...base, hasTimeOverlap: true })).toEqual({
+      ok: false,
+      error: 'TIME_OVERLAP',
+    })
+  })
+
   it('境界値: 応募数が定員より 1 少ない場合は応募でき、定員と同じ場合は FULL を返すこと', () => {
     expect(judgeApplication({ ...base, appliedCount: 1 }).ok).toBe(true)
     expect(judgeApplication({ ...base, appliedCount: 2 })).toEqual({ ok: false, error: 'FULL' })
   })
+
+  it('異常系: 条件が重なった場合、応募済み→締め切り→ランク不足→時間の重なり→満員の順で先のものを返すこと', () => {
+    const all = {
+      ...base,
+      worker: buildWorker({ rank: 'C' }),
+      appliedCount: 2,
+      hasTimeOverlap: true,
+      now: base.mission.startsAt,
+    }
+    expect(judgeApplication({ ...all, previousStatus: 'working' })).toEqual({
+      ok: false,
+      error: 'ALREADY_APPLIED',
+    })
+    expect(judgeApplication(all)).toEqual({ ok: false, error: 'CLOSED' })
+    expect(judgeApplication({ ...all, now: NOW })).toEqual({ ok: false, error: 'RANK_TOO_LOW' })
+    expect(judgeApplication({ ...all, now: NOW, worker: base.worker })).toEqual({
+      ok: false,
+      error: 'TIME_OVERLAP',
+    })
+  })
 })
 
 describe('createAssignment', () => {
-  it('正常系: 応募済みの状態で、到着・退勤・確定の時刻が空の記録を作ること', () => {
+  it('正常系: 応募済みの状態で、時刻・額・取り消しが空の記録を作ること', () => {
     expect(createAssignment({ id: 'a', missionId: 'm', workerId: 'w', now: NOW })).toEqual({
       id: 'a',
       missionId: 'm',
@@ -76,7 +103,59 @@ describe('createAssignment', () => {
       checkedInAt: null,
       checkedOutAt: null,
       approvedAt: null,
+      outcome: null,
+      payYen: null,
+      cancelledAt: null,
+      cancelKind: null,
     })
+  })
+})
+
+describe('cancel', () => {
+  const mission = buildMission({ startsAt: NOW + 48 * HOUR, endsAt: NOW + 51 * HOUR })
+  const freeUntil = mission.startsAt - FREE_CANCEL_BEFORE_MS
+
+  it('境界値: 開始のちょうど 24 時間前までは free、1 ミリ秒過ぎると late になること', () => {
+    expect(cancelKindAt(mission, freeUntil)).toBe('free')
+    expect(cancelKindAt(mission, freeUntil + 1)).toBe('late')
+  })
+
+  it('境界値: 開始の 1 ミリ秒前は late で取り消せ、開始時刻ちょうどは取り消せないこと', () => {
+    expect(cancelKindAt(mission, mission.startsAt - 1)).toBe('late')
+    expect(cancelKindAt(mission, mission.startsAt)).toBeNull()
+  })
+
+  it('正常系: 期限内に取り消した場合、取り消し済みになり時刻と扱い（free）が入ること', () => {
+    expect(cancel(buildAssignment(), mission, NOW)).toEqual({
+      ok: true,
+      value: buildAssignment({ status: 'cancelled', cancelledAt: NOW, cancelKind: 'free' }),
+    })
+  })
+
+  it('正常系: 直前に取り消した場合、扱いが late になること', () => {
+    const result = cancel(buildAssignment(), mission, mission.startsAt - HOUR)
+    expect(result.ok && result.value.cancelKind).toBe('late')
+  })
+
+  it('異常系: 開始後に取り消そうとした場合、TOO_LATE を返すこと', () => {
+    expect(cancel(buildAssignment(), mission, mission.startsAt)).toEqual({
+      ok: false,
+      error: 'TOO_LATE',
+    })
+  })
+
+  it('異常系: 作業中の記録を取り消そうとした場合、INVALID_STATUS を返すこと', () => {
+    const working = buildAssignment({ status: 'working', checkedInAt: NOW })
+    expect(cancel(working, mission, NOW)).toEqual({ ok: false, error: 'INVALID_STATUS' })
+  })
+})
+
+describe('holdsSeat', () => {
+  it('正常系: 取り消した応募だけが枠を使わないこと', () => {
+    expect(holdsSeat('cancelled')).toBe(false)
+    expect(
+      (['applied', 'working', 'completed', 'approved', 'no_show'] as const).every(holdsSeat),
+    ).toBe(true)
   })
 })
 
@@ -137,29 +216,135 @@ describe('checkIn', () => {
     })
   })
 
-  it('異常系: すでに作業中の記録に渡した場合、INVALID_STATUS を返すこと', () => {
-    const working = buildAssignment({ status: 'working', checkedInAt: opensAt })
-    expect(checkIn(working, mission, 'ABC123', opensAt)).toEqual({
+  it('異常系: 取り消した記録に渡した場合、INVALID_STATUS を返すこと', () => {
+    const cancelled = buildAssignment({ status: 'cancelled', cancelledAt: NOW, cancelKind: 'late' })
+    expect(checkIn(cancelled, mission, 'ABC123', opensAt)).toEqual({
       ok: false,
       error: 'INVALID_STATUS',
     })
   })
 })
 
+describe('partialPayYen', () => {
+  // 3 時間で 6,000 円（時給 2,000 円）の案件
+  const mission = buildMission({ rewardYen: 6000, startsAt: NOW, endsAt: NOW + 3 * HOUR })
+
+  it('正常系: 予定の半分の時間だけ働いた場合、報酬の半分になること', () => {
+    expect(partialPayYen(mission, NOW, NOW + 90 * MINUTE)).toBe(3000)
+  })
+
+  it('境界値: 到着してすぐ退勤した場合、0 円になること', () => {
+    expect(partialPayYen(mission, NOW, NOW)).toBe(0)
+  })
+
+  it('境界値: 開始より前に到着した場合、開始前の時間は働いた時間に数えないこと', () => {
+    // 開始の 30 分前に到着し、開始の 2 時間後に退勤 → 2 時間ぶん
+    expect(partialPayYen(mission, NOW - 30 * MINUTE, NOW + 2 * HOUR)).toBe(4000)
+  })
+
+  it('境界値: 終了より後に退勤した場合、終了後の時間は働いた時間に数えないこと', () => {
+    // 終了の 1 分前に到着し、終了の 3 時間後に退勤 → 1 分ぶん
+    expect(partialPayYen(mission, NOW + 3 * HOUR - MINUTE, NOW + 6 * HOUR)).toBe(33)
+  })
+
+  it('異常系: 予定の長さが 0 の案件でも、0 円を返すこと', () => {
+    expect(partialPayYen({ ...mission, endsAt: mission.startsAt }, NOW, NOW)).toBe(0)
+  })
+
+  it('境界値: 予定の長さを超えて働いた場合も、報酬の全額を超えないこと', () => {
+    expect(partialPayYen(mission, NOW - 30 * MINUTE, NOW + 4 * HOUR)).toBe(6000)
+  })
+
+  it('境界値: 1 円未満の端数は切り捨てること', () => {
+    // 6000 円 × 1 分 ÷ 180 分 = 33.33… 円
+    expect(partialPayYen(mission, NOW, NOW + MINUTE)).toBe(33)
+  })
+})
+
 describe('checkOut', () => {
-  it('正常系: 作業中の記録を渡した場合、退勤済みになり退勤時刻が入ること', () => {
-    const working = buildAssignment({ status: 'working', checkedInAt: NOW - MINUTE })
-    expect(checkOut(working, NOW)).toEqual({
+  const mission = buildMission({ rewardYen: 6000, startsAt: NOW, endsAt: NOW + 3 * HOUR })
+  const working = buildAssignment({ status: 'working', checkedInAt: NOW })
+
+  it('正常系: やり切って退勤した場合、予定より早くても報酬の全額になること', () => {
+    expect(checkOut(working, mission, 'done', NOW + 60 * MINUTE)).toEqual({
       ok: true,
-      value: { ...working, status: 'completed', checkedOutAt: NOW },
+      value: {
+        ...working,
+        status: 'completed',
+        checkedOutAt: NOW + 60 * MINUTE,
+        outcome: 'done',
+        payYen: 6000,
+      },
     })
   })
 
+  it('正常系: 途中で終えて退勤した場合、働いた時間のぶんの額になること', () => {
+    const result = checkOut(working, mission, 'partial', NOW + 60 * MINUTE)
+    expect(result.ok && result.value).toMatchObject({ outcome: 'partial', payYen: 2000 })
+  })
+
   it('異常系: 到着していない記録を渡した場合、INVALID_STATUS を返すこと', () => {
-    expect(checkOut(buildAssignment({ status: 'applied' }), NOW)).toEqual({
+    expect(checkOut(buildAssignment({ status: 'applied' }), mission, 'done', NOW)).toEqual({
       ok: false,
       error: 'INVALID_STATUS',
     })
+  })
+})
+
+describe('企業の確認', () => {
+  const mission = buildMission({ rewardYen: 6000, startsAt: NOW, endsAt: NOW + 3 * HOUR })
+  const completed = buildAssignment({
+    status: 'completed',
+    checkedInAt: NOW,
+    checkedOutAt: NOW + 45 * MINUTE,
+    outcome: 'done',
+    payYen: 6000,
+  })
+
+  it('正常系: 認めた場合、額はそのままで確定し、確定時刻が入ること', () => {
+    expect(approve(completed, NOW + 50 * MINUTE)).toEqual({
+      ok: true,
+      value: { ...completed, status: 'approved', approvedAt: NOW + 50 * MINUTE },
+    })
+  })
+
+  it('正常系: 終わっていないと判断した場合、働いた時間のぶんの額に変えて確定すること', () => {
+    expect(approveAsPartial(completed, mission, NOW + 50 * MINUTE)).toEqual({
+      ok: true,
+      value: {
+        ...completed,
+        status: 'approved',
+        approvedAt: NOW + 50 * MINUTE,
+        outcome: 'partial',
+        payYen: 1500,
+      },
+    })
+  })
+
+  it('異常系: 終了の直前に到着して終了後に「やり切った」と退勤した記録も、未達の判断で時間ぶんの額になること', () => {
+    const lateArrival = buildAssignment({
+      status: 'completed',
+      checkedInAt: mission.endsAt - MINUTE,
+      checkedOutAt: mission.endsAt + 5 * HOUR,
+      outcome: 'done',
+      payYen: 6000,
+    })
+    const result = approveAsPartial(lateArrival, mission, mission.endsAt + 5 * HOUR)
+    expect(result.ok && result.value.payYen).toBe(33)
+  })
+
+  it('異常系: 確定済みの記録は、認めることも額を変えることもできないこと', () => {
+    const approved = { ...completed, status: 'approved' as const, approvedAt: NOW + HOUR }
+    expect(approve(approved, NOW + 2 * HOUR)).toEqual({ ok: false, error: 'INVALID_STATUS' })
+    expect(approveAsPartial(approved, mission, NOW + 2 * HOUR)).toEqual({
+      ok: false,
+      error: 'INVALID_STATUS',
+    })
+  })
+
+  it('異常系: 作業中の記録は確定できないこと', () => {
+    const working = buildAssignment({ status: 'working', checkedInAt: NOW })
+    expect(approve(working, NOW)).toEqual({ ok: false, error: 'INVALID_STATUS' })
   })
 })
 
@@ -174,16 +359,17 @@ describe('autoApprovalDueAt', () => {
   })
 })
 
-describe('settleAutoApproval', () => {
-  const completed = buildAssignment({ status: 'completed', checkedOutAt: NOW })
+describe('settle', () => {
+  const mission = buildMission({ startsAt: NOW - 3 * HOUR, endsAt: NOW + HOUR })
+  const completed = buildAssignment({ status: 'completed', checkedOutAt: NOW, payYen: 6000 })
   const dueAt = NOW + AUTO_APPROVE_AFTER_MS
 
   it('境界値: 退勤から 15 分に 1 ミリ秒足りない場合、退勤済みのまま返すこと', () => {
-    expect(settleAutoApproval(completed, dueAt - 1)).toBe(completed)
+    expect(settle(completed, mission, dueAt - 1)).toBe(completed)
   })
 
-  it('境界値: 退勤からちょうど 15 分の場合、確定になり確定時刻は退勤の 15 分後になること', () => {
-    expect(settleAutoApproval(completed, dueAt)).toEqual({
+  it('境界値: 退勤からちょうど 15 分の場合、額はそのままで確定し、確定時刻は退勤の 15 分後になること', () => {
+    expect(settle(completed, mission, dueAt)).toEqual({
       ...completed,
       status: 'approved',
       approvedAt: dueAt,
@@ -191,32 +377,54 @@ describe('settleAutoApproval', () => {
   })
 
   it('正常系: 15 分を大きく過ぎてから読んだ場合も、確定時刻は退勤の 15 分後になること', () => {
-    expect(settleAutoApproval(completed, dueAt + 60 * MINUTE).approvedAt).toBe(dueAt)
+    expect(settle(completed, mission, dueAt + 60 * MINUTE).approvedAt).toBe(dueAt)
   })
 
-  it('正常系: 作業中の記録は時間がたっても変えないこと', () => {
+  it('境界値: 到着しないまま、終了の 1 ミリ秒前は応募済みのまま、終了時刻ちょうどで無断欠勤になること', () => {
+    const applied = buildAssignment()
+    expect(settle(applied, mission, mission.endsAt - 1)).toBe(applied)
+    expect(settle(applied, mission, mission.endsAt)).toEqual({ ...applied, status: 'no_show' })
+  })
+
+  it('正常系: 作業中の記録は、案件の終了を過ぎても変えないこと', () => {
     const working = buildAssignment({ status: 'working', checkedInAt: NOW })
-    expect(settleAutoApproval(working, NOW + 600 * MINUTE)).toBe(working)
+    expect(settle(working, mission, mission.endsAt + 10 * HOUR)).toBe(working)
+  })
+
+  it('正常系: 取り消した記録は、案件の終了を過ぎても無断欠勤にしないこと', () => {
+    const cancelled = buildAssignment({ status: 'cancelled', cancelledAt: NOW, cancelKind: 'late' })
+    expect(settle(cancelled, mission, mission.endsAt)).toBe(cancelled)
   })
 })
 
 describe('summarizeWorkRecord', () => {
-  it('正常系: 件数には退勤済みと確定を数え、承認待ちは別に数え、報酬には確定した分だけを足すこと', () => {
+  it('正常系: 完了・承認待ち・確定した額・直前の取り消し・無断欠勤をそれぞれ数えること', () => {
     const record = summarizeWorkRecord([
-      { status: 'applied', rewardYen: 1000 },
-      { status: 'working', rewardYen: 2000 },
-      { status: 'completed', rewardYen: 4000 },
-      { status: 'approved', rewardYen: 8000 },
-      { status: 'approved', rewardYen: 500 },
+      buildAssignment({ status: 'applied' }),
+      buildAssignment({ status: 'working' }),
+      buildAssignment({ status: 'completed', payYen: 4000 }),
+      buildAssignment({ status: 'approved', payYen: 8000 }),
+      buildAssignment({ status: 'approved', payYen: 500 }),
+      buildAssignment({ status: 'cancelled', cancelKind: 'free' }),
+      buildAssignment({ status: 'cancelled', cancelKind: 'late' }),
+      buildAssignment({ status: 'no_show' }),
     ])
-    expect(record).toEqual({ completedCount: 3, pendingCount: 1, confirmedRewardYen: 8500 })
+    expect(record).toEqual({
+      completedCount: 3,
+      pendingCount: 1,
+      confirmedRewardYen: 8500,
+      lateCancelCount: 1,
+      noShowCount: 1,
+    })
   })
 
-  it('境界値: 記録が無い場合、どちらも 0 を返すこと', () => {
+  it('境界値: 記録が無い場合、すべて 0 を返すこと', () => {
     expect(summarizeWorkRecord([])).toEqual({
       completedCount: 0,
       pendingCount: 0,
       confirmedRewardYen: 0,
+      lateCancelCount: 0,
+      noShowCount: 0,
     })
   })
 })

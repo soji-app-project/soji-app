@@ -1,10 +1,16 @@
-import { checkOut, type Assignment, type CheckOutError } from '@/domain/assignment'
-import type { AssignmentRepository } from '@/domain/repositories'
+import {
+  checkOut,
+  type Assignment,
+  type CheckOutError,
+  type WorkOutcome,
+} from '@/domain/assignment'
+import type { AssignmentRepository, MissionRepository } from '@/domain/repositories'
 import { err, type Result } from '@/domain/result'
 import type { Clock } from '../ports'
 
 export class CheckOut {
   constructor(
+    private readonly missions: MissionRepository,
     private readonly assignments: AssignmentRepository,
     private readonly clock: Clock,
   ) {}
@@ -12,11 +18,16 @@ export class CheckOut {
   async execute(input: {
     workerId: string
     assignmentId: string
+    outcome: WorkOutcome
   }): Promise<Result<Assignment, CheckOutError | 'NOT_FOUND'>> {
     const assignment = await this.assignments.findById(input.assignmentId)
     if (!assignment || assignment.workerId !== input.workerId) return err('NOT_FOUND')
-    const result = checkOut(assignment, this.clock.now())
-    if (result.ok) await this.assignments.save(result.value)
-    return result
+    const mission = await this.missions.findById(assignment.missionId)
+    if (!mission) return err('NOT_FOUND')
+    const result = checkOut(assignment, mission, input.outcome, this.clock.now())
+    if (!result.ok) return result
+    // 判定のあとに別の操作で状態が変わっていたら、保存せずに失敗として返す
+    const saved = await this.assignments.transition(result.value, 'working')
+    return saved ? result : err('INVALID_STATUS')
   }
 }

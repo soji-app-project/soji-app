@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { AssignmentWithMissionDto } from '@/contract/api'
+import type { AssignmentWithMissionDto, WorkOutcomeDto } from '@/contract/api'
+import { partialPayYen } from '@/domain/assignment'
 import { api, ApiError } from '../api/client'
+import ChoiceSheet from '../components/ChoiceSheet.vue'
 import HudPanel from '../components/HudPanel.vue'
 import NextLink from '../components/NextLink.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -13,6 +15,7 @@ import StatusSteps from '../components/StatusSteps.vue'
 import { useAsync } from '../composables/use-async'
 import { useNow } from '../composables/use-now'
 import {
+  directionsUrl,
   extractCheckinCode,
   formatCountdown,
   formatDay,
@@ -24,11 +27,22 @@ import { messageFor } from '../lib/messages'
 const list = useAsync(() => api.myAssignments())
 const now = useNow()
 const scanningId = ref<string | null>(null)
+const leavingId = ref<string | null>(null)
+const cancellingId = ref<string | null>(null)
 const busyId = ref<string | null>(null)
 const scanError = ref<string | null>(null)
-const actionError = ref<{ id: string; message: string } | null>(null)
+const sheetError = ref<string | null>(null)
 
 const items = computed(() => list.data.value?.assignments ?? [])
+const leaving = computed(() => items.value.find((i) => i.assignment.id === leavingId.value))
+const cancelling = computed(() => items.value.find((i) => i.assignment.id === cancellingId.value))
+
+// 途中で終えた場合に支払われる額の見込み（確定の額は退勤のときにサーバが決める）
+const partialEstimate = computed(() => {
+  const item = leaving.value
+  if (!item || item.assignment.checkedInAt === null) return 0
+  return partialPayYen(item.mission, item.assignment.checkedInAt, now.value)
+})
 
 function approvalCountdown(item: AssignmentWithMissionDto): string | null {
   const dueAt = item.assignment.autoApprovalDueAt
@@ -39,6 +53,16 @@ function approvalCountdown(item: AssignmentWithMissionDto): string | null {
 function openScanner(id: string): void {
   scanError.value = null
   scanningId.value = id
+}
+
+function openLeaving(id: string): void {
+  sheetError.value = null
+  leavingId.value = id
+}
+
+function openCancelling(id: string): void {
+  sheetError.value = null
+  cancellingId.value = id
 }
 
 async function checkIn(code: string): Promise<void> {
@@ -57,33 +81,37 @@ async function checkIn(code: string): Promise<void> {
   }
 }
 
-// 自動確定の時刻を過ぎた応募があれば、1 回だけ読み直して確定の表示に変える
-const refreshedAt = new Set<string>()
-watch(now, (current) => {
-  const due = items.value.find(
-    ({ assignment: a }) =>
-      a.status === 'completed' &&
-      a.autoApprovalDueAt !== null &&
-      a.autoApprovalDueAt <= current &&
-      !refreshedAt.has(a.id),
-  )
-  if (!due) return
-  refreshedAt.add(due.assignment.id)
-  void list.run()
-})
-
-async function checkOut(id: string): Promise<void> {
+// 退勤・取り消しは、成功したら枠を閉じて読み直す。失敗したら枠の中に理由を出す
+async function submit(target: typeof leavingId, action: (id: string) => Promise<unknown>) {
+  const id = target.value
+  if (!id || busyId.value) return
   busyId.value = id
-  actionError.value = null
+  sheetError.value = null
   try {
-    await api.checkOut(id)
+    await action(id)
+    target.value = null
   } catch (e) {
-    actionError.value = { id, message: messageFor(e) }
+    sheetError.value = messageFor(e)
   }
   // 読み直しが終わるまでボタンを押せないままにする（二重に押されないように）
   await list.run()
   busyId.value = null
 }
+
+const checkOut = (outcome: WorkOutcomeDto) => submit(leavingId, (id) => api.checkOut(id, outcome))
+const cancel = () => submit(cancellingId, (id) => api.cancel(id))
+
+// 自動確定の時刻を過ぎた承認待ちがあるあいだは、15 秒おきに読み直して確定の表示に変える
+let lastRefreshAt = 0
+watch(now, (current) => {
+  const due = items.value.some(
+    ({ assignment: a }) =>
+      a.status === 'completed' && a.autoApprovalDueAt !== null && a.autoApprovalDueAt <= current,
+  )
+  if (!due || current - lastRefreshAt < 15_000) return
+  lastRefreshAt = current
+  void list.run()
+})
 
 const route = useRoute()
 const router = useRouter()
@@ -137,7 +165,15 @@ onMounted(async () => {
 
   <ul class="list">
     <li v-for="item in items" :key="item.assignment.id">
-      <HudPanel :tone="item.assignment.status === 'working' ? 'accent' : 'default'">
+      <HudPanel
+        :tone="
+          item.assignment.status === 'working'
+            ? 'accent'
+            : item.assignment.status === 'cancelled' || item.assignment.status === 'no_show'
+              ? 'dim'
+              : 'default'
+        "
+      >
         <p class="sortie__when">
           {{ formatDay(item.mission.startsAt) }}
           <span class="hud">{{ formatTimeRange(item.mission.startsAt, item.mission.endsAt) }}</span>
@@ -145,45 +181,75 @@ onMounted(async () => {
         <h2 class="sortie__title">{{ item.mission.title }}</h2>
         <p class="sortie__company">{{ item.mission.companyName }}・{{ item.mission.siteName }}</p>
 
-        <StatusSteps class="sortie__steps" :status="item.assignment.status" />
-
-        <p
-          v-if="
-            actionError &&
-            actionError.id === item.assignment.id &&
-            item.assignment.status === 'working'
-          "
-          class="sortie__error"
-          role="alert"
-        >
-          {{ actionError.message }}
-        </p>
-
-        <PrimaryButton
-          v-if="item.assignment.status === 'applied'"
-          sub="Scan QR"
-          @click="openScanner(item.assignment.id)"
-        >
-          到着して QR を読み取る
-        </PrimaryButton>
-        <PrimaryButton
-          v-else-if="item.assignment.status === 'working'"
-          :busy="busyId === item.assignment.id"
-          sub="Mission complete"
-          @click="checkOut(item.assignment.id)"
-        >
-          作業を終えて退勤する
-        </PrimaryButton>
-        <div v-else-if="item.assignment.status === 'completed'" class="sortie__result">
-          <p>企業の確認を待っています</p>
-          <p class="sortie__countdown">
-            あと <span class="sortie__time">{{ approvalCountdown(item) }}</span> で自動で確定します
+        <template v-if="item.assignment.status === 'cancelled'">
+          <p class="sortie__ended">
+            <span class="sortie__badge">取り消し済み</span>
+            <span v-if="item.assignment.cancelKind === 'late'"
+              >直前の取り消しとして記録されました</span
+            >
           </p>
-        </div>
-        <div v-else class="sortie__result sortie__result--ok">
-          <p>報酬が確定しました</p>
-          <p class="sortie__reward">{{ formatYen(item.mission.rewardYen) }}</p>
-        </div>
+        </template>
+        <template v-else-if="item.assignment.status === 'no_show'">
+          <p class="sortie__ended">
+            <span class="sortie__badge sortie__badge--warn">無断欠勤</span>
+            到着の記録が無いまま終了しました
+          </p>
+        </template>
+        <template v-else>
+          <StatusSteps class="sortie__steps" :status="item.assignment.status" />
+
+          <template v-if="item.assignment.status === 'applied'">
+            <PrimaryButton sub="Scan QR" @click="openScanner(item.assignment.id)">
+              到着して QR を読み取る
+            </PrimaryButton>
+            <div class="sortie__links">
+              <a
+                class="sortie__link"
+                :href="directionsUrl(item.mission)"
+                target="_blank"
+                rel="noopener"
+              >
+                現場までの道順
+              </a>
+              <button
+                v-if="item.cancelKindNow"
+                type="button"
+                class="sortie__link sortie__link--quiet"
+                @click="openCancelling(item.assignment.id)"
+              >
+                出撃を取り消す
+              </button>
+            </div>
+          </template>
+          <PrimaryButton
+            v-else-if="item.assignment.status === 'working'"
+            sub="Finish"
+            @click="openLeaving(item.assignment.id)"
+          >
+            作業を終えて退勤する
+          </PrimaryButton>
+          <div v-else-if="item.assignment.status === 'completed'" class="sortie__result">
+            <p>企業の確認を待っています</p>
+            <p class="sortie__pay">
+              {{ item.assignment.outcome === 'partial' ? '途中終了' : '完了' }}の申告:
+              {{ formatYen(item.assignment.payYen ?? 0) }}
+            </p>
+            <p v-if="item.assignment.outcome === 'partial'" class="sortie__countdown">
+              開始から終了までのあいだに働いた時間のぶんの額です
+            </p>
+            <p class="sortie__countdown">
+              あと
+              <span class="sortie__time">{{ approvalCountdown(item) }}</span> で自動で確定します
+            </p>
+          </div>
+          <div v-else class="sortie__result sortie__result--ok">
+            <p>報酬が確定しました</p>
+            <p class="sortie__reward">{{ formatYen(item.assignment.payYen ?? 0) }}</p>
+            <p v-if="item.assignment.outcome === 'partial'" class="sortie__countdown">
+              途中終了のため、働いた時間のぶんの額です
+            </p>
+          </div>
+        </template>
       </HudPanel>
     </li>
   </ul>
@@ -195,6 +261,58 @@ onMounted(async () => {
     @code="checkIn"
     @close="scanningId = null"
   />
+
+  <ChoiceSheet
+    v-if="leaving"
+    code="Finish"
+    title="作業はどこまで終わりましたか"
+    @close="leavingId = null"
+  >
+    <p class="sheet__lead">{{ leaving.mission.title }}</p>
+    <p v-if="sheetError" class="sheet__error" role="alert">{{ sheetError }}</p>
+    <PrimaryButton
+      :busy="busyId !== null"
+      :sub="`報酬 ${formatYen(leaving.mission.rewardYen)}`"
+      @click="checkOut('done')"
+    >
+      すべてやり切った
+    </PrimaryButton>
+    <p class="sheet__note">予定より早く終わっても、報酬は全額です。企業が作業を確認します。</p>
+    <button
+      type="button"
+      class="sheet__second"
+      :disabled="busyId !== null"
+      @click="checkOut('partial')"
+    >
+      <span class="sheet__second-label">途中で終える</span>
+      <span class="sheet__second-sub">いま退勤すると 約 {{ formatYen(partialEstimate) }}</span>
+    </button>
+    <p class="sheet__note">
+      作業が残っている場合はこちら。働いた時間のぶん（報酬 ÷ 予定の時間 ×
+      働いた時間）が支払われます。
+    </p>
+  </ChoiceSheet>
+
+  <ChoiceSheet
+    v-if="cancelling"
+    code="Abort"
+    title="出撃を取り消しますか"
+    @close="cancellingId = null"
+  >
+    <p class="sheet__lead">{{ cancelling.mission.title }}</p>
+    <p v-if="cancelling.cancelKindNow === 'free'" class="sheet__note sheet__note--strong">
+      開始の 24 時間前までなので、記録に残らず取り消せます。
+    </p>
+    <p v-else class="sheet__note sheet__note--warn">
+      開始まで 24 時間を切っています。取り消すと「直前の取り消し」としてプロフィールに記録されます。
+    </p>
+    <p class="sheet__note sheet__note--warn">取り消したミッションには応募し直せません。</p>
+    <p v-if="sheetError" class="sheet__error" role="alert">{{ sheetError }}</p>
+    <PrimaryButton @click="cancellingId = null">取り消さずに戻る</PrimaryButton>
+    <button type="button" class="sheet__danger" :disabled="busyId !== null" @click="cancel">
+      取り消す
+    </button>
+  </ChoiceSheet>
 </template>
 
 <style scoped>
@@ -241,10 +359,54 @@ onMounted(async () => {
   margin: var(--space-4) 0;
 }
 
-.sortie__error {
-  margin-bottom: var(--space-2);
+.sortie__ended {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
   font-size: 14px;
+  color: var(--text);
+}
+
+.sortie__badge {
+  padding: 2px 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  border: 1.5px solid var(--text-dim);
+  border-radius: var(--radius);
+}
+
+.sortie__badge--warn {
   color: var(--warn);
+  border-color: var(--warn);
+}
+
+.sortie__links {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.sortie__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.sortie__link--quiet {
+  font-weight: 400;
+  color: var(--text-dim);
 }
 
 .sortie__result {
@@ -254,6 +416,12 @@ onMounted(async () => {
   background: var(--bg-inset);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+}
+
+.sortie__pay {
+  margin-top: 2px;
+  font-weight: 700;
+  color: var(--reward);
 }
 
 .sortie__countdown {
@@ -277,5 +445,69 @@ onMounted(async () => {
   font-size: 26px;
   font-weight: 700;
   color: var(--reward);
+}
+
+.sheet__lead {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sheet__note {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.sheet__note--strong {
+  margin-top: 0;
+  font-size: 14px;
+  color: var(--ok);
+}
+
+.sheet__note--warn {
+  margin-top: 0;
+  font-size: 14px;
+  color: var(--warn);
+}
+
+.sheet__error {
+  font-size: 14px;
+  color: var(--warn);
+}
+
+.sheet__second,
+.sheet__danger {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-4);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.sheet__second-label {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sheet__second-sub {
+  font-size: 13px;
+  color: var(--reward);
+}
+
+.sheet__danger {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.sheet__second:disabled,
+.sheet__danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

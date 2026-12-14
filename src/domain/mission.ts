@@ -1,3 +1,4 @@
+import { distanceKm, isWithinBounds, type GeoBounds, type GeoPoint } from './geo'
 import { meetsRank, type Rank } from './rank'
 
 // 清掃の案件（時刻はすべてエポックミリ秒）
@@ -10,6 +11,9 @@ export interface Mission {
   area: string
   nearestStation: string
   walkMinutes: number
+  // 現場の位置
+  lat: number
+  lng: number
   rewardYen: number
   requiredRank: Rank
   startsAt: number
@@ -25,6 +29,10 @@ export interface MissionFilter {
   maxWalkMinutes?: number
   // このランクのワーカーが応募できる案件だけに絞る
   workerRank?: Rank
+  // 地図の表示範囲に入る案件だけに絞る
+  bounds?: GeoBounds
+  // ある地点から半径 radiusKm 以内の案件だけに絞る
+  near?: { center: GeoPoint; radiusKm: number }
 }
 
 export function matchesFilter(mission: Mission, filter: MissionFilter): boolean {
@@ -34,7 +42,15 @@ export function matchesFilter(mission: Mission, filter: MissionFilter): boolean 
     return false
   if (filter.workerRank !== undefined && !meetsRank(filter.workerRank, mission.requiredRank))
     return false
+  if (filter.bounds !== undefined && !isWithinBounds(mission, filter.bounds)) return false
+  if (filter.near !== undefined && distanceKm(filter.near.center, mission) > filter.near.radiusKm)
+    return false
   return true
+}
+
+// 2 つの案件の時間帯が重なるか（片方の終了ともう片方の開始が同じ時刻なら重ならない）
+export function overlapsInTime(a: Mission, b: Mission): boolean {
+  return a.startsAt < b.endsAt && b.startsAt < a.endsAt
 }
 
 // 応募を受け付けるのは開始時刻まで

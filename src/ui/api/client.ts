@@ -9,6 +9,7 @@ import {
   workerSchema,
   type ErrorCode,
   type MissionSearchQuery,
+  type WorkOutcomeDto,
 } from '@/contract/api'
 
 export class ApiError extends Error {
@@ -60,8 +61,14 @@ export const api = {
   myAssignments: () => request(assignmentListSchema, '/assignments'),
   checkIn: (id: string, code: string) =>
     request(assignmentResultSchema, `/assignments/${seg(id)}/check-in`, post({ code })),
-  checkOut: (id: string) =>
-    request(assignmentResultSchema, `/assignments/${seg(id)}/check-out`, post()),
+  checkOut: (id: string, outcome: WorkOutcomeDto) =>
+    request(assignmentResultSchema, `/assignments/${seg(id)}/check-out`, post({ outcome })),
+  cancel: (id: string) => request(assignmentResultSchema, `/assignments/${seg(id)}/cancel`, post()),
+  review: (key: string, id: string, decision: 'approve' | 'partial') =>
+    request(assignmentResultSchema, `/site/assignments/${seg(id)}/review`, {
+      ...post({ decision }),
+      headers: { 'content-type': 'application/json', 'x-site-key': key },
+    }),
   siteMissions: (key: string) =>
     request(siteMissionListSchema, '/site/missions', { headers: { 'x-site-key': key } }),
 }

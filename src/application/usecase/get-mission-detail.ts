@@ -1,9 +1,4 @@
-import {
-  judgeApplication,
-  settleAutoApproval,
-  type ApplyError,
-  type Assignment,
-} from '@/domain/assignment'
+import { judgeApplication, settle, type ApplyError, type Assignment } from '@/domain/assignment'
 import type { Mission } from '@/domain/mission'
 import type {
   AssignmentRepository,
@@ -11,6 +6,7 @@ import type {
   WorkerRepository,
 } from '@/domain/repositories'
 import { err, ok, type Result } from '@/domain/result'
+import { loadApplicationFacts } from '../application-facts'
 import type { Clock } from '../ports'
 
 export interface MissionDetail {
@@ -39,20 +35,25 @@ export class GetMissionDetail {
     ])
     if (!mission || !worker) return err('NOT_FOUND')
     const now = this.clock.now()
-    const [counts, found] = await Promise.all([
-      this.assignments.countByMissions([mission.id]),
-      this.assignments.findByWorkerAndMission(worker.id, mission.id),
-    ])
-    // 一覧と同じく、自動確定の時刻を過ぎていれば確定として見せる
-    const myAssignment = found ? settleAutoApproval(found, now) : null
-    const appliedCount = counts.get(mission.id) ?? 0
+    const facts = await loadApplicationFacts(
+      { missions: this.missions, assignments: this.assignments },
+      worker.id,
+      mission,
+    )
     const judged = judgeApplication({
       worker,
       mission,
-      appliedCount,
-      alreadyApplied: myAssignment !== null,
+      appliedCount: facts.appliedCount,
+      previousStatus: facts.previous?.status ?? null,
+      hasTimeOverlap: facts.hasTimeOverlap,
       now,
     })
-    return ok({ mission, appliedCount, myAssignment, blockedBy: judged.ok ? null : judged.error })
+    return ok({
+      mission,
+      appliedCount: facts.appliedCount,
+      // 一覧と同じく、時間の経過で決まる状態（確定・無断欠勤）に進めて見せる
+      myAssignment: facts.previous ? settle(facts.previous, mission, now) : null,
+      blockedBy: judged.ok ? null : judged.error,
+    })
   }
 }
