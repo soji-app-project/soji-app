@@ -62,7 +62,9 @@ const items = [
   top: -1px;
   left: 20%;
   right: 20%;
-  height: 3px;
-  background: var(--accent);
+  height: 4px;
+  /* いまいる画面の印は水色（信号の色） */
+  background: var(--signal);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 4px 100%);
 }
 </style>

@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AssignmentDto } from '@/contract/api'
+import { formatTime } from '../lib/format'
 
-// どこまで進んだかを 4 つの点で示す（済んだ点は塗り＋チェック、いまの点は大きく、先の点は白抜き）
-const props = defineProps<{ status: AssignmentDto['status'] }>()
+// 出撃登録から確定までの進み具合の計器
+// 済んだ段は紺の六角形とチェック、いまの段は水色の輪、先の段は白抜きと切れた線で示す
+// 到着・退勤・確定は、記録された時刻を下に出す
+const props = defineProps<{
+  status: AssignmentDto['status']
+  times?: { working?: number | null; completed?: number | null; approved?: number | null }
+}>()
 
 const STEPS = [
   { key: 'applied', label: '出撃登録' },
@@ -13,6 +19,12 @@ const STEPS = [
 ] as const
 
 const current = computed(() => STEPS.findIndex((s) => s.key === props.status))
+
+function timeOf(key: (typeof STEPS)[number]['key'], index: number): string {
+  if (key === 'applied' || index > current.value) return ''
+  const at = props.times?.[key]
+  return at ? formatTime(at) : ''
+}
 </script>
 
 <template>
@@ -25,11 +37,15 @@ const current = computed(() => STEPS.findIndex((s) => s.key === props.status))
       :aria-current="i === current ? 'step' : undefined"
     >
       <span class="steps__mark" aria-hidden="true">
-        <span class="steps__dot">
+        <span
+          class="steps__node hex"
+          :class="i === current ? 'hex--now' : i < current ? 'hex--on' : ''"
+        >
           <svg v-if="i < current" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6l4.6-5" /></svg>
         </span>
       </span>
       <span class="steps__label">{{ step.label }}</span>
+      <span class="steps__time num">{{ timeOf(step.key, i) }}</span>
     </li>
   </ol>
 </template>
@@ -48,70 +64,68 @@ const current = computed(() => STEPS.findIndex((s) => s.key === props.status))
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
   font-size: 13px;
   color: var(--text-dim);
 }
 
-/* 点の大きさが変わっても、線と文字の位置が動かないよう、点は決まった高さの枠に入れる */
+/* 印の大きさが変わっても、線と文字の位置が動かないよう、印は決まった高さの枠に入れる */
 .steps__mark {
   position: relative;
   z-index: 1;
   display: grid;
   place-items: center;
-  height: 24px;
+  height: 36px;
+  margin-bottom: 2px;
 }
 
-/* 点と点をつなぐ線 */
+/* 印と印をつなぐ線。まだ進んでいない区間は切れた線にする */
 .steps__item + .steps__item::before {
   content: '';
   position: absolute;
-  top: 11px;
-  right: 50%;
-  width: 100%;
-  height: 2px;
-  background: var(--line);
+  top: 16px;
+  right: calc(50% + 20px);
+  width: calc(100% - 40px);
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--line-strong) 0 6px, transparent 6px 10px);
 }
 
 .steps__item--done + .steps__item--done::before {
+  right: 50%;
+  width: 100%;
   background: var(--accent);
 }
 
-.steps__dot {
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  background: var(--bg-raised);
-  border: 2px solid var(--line-strong);
-  border-radius: 50%;
+.steps__node {
+  height: 24px;
 }
 
-.steps__dot svg {
-  width: 10px;
-  height: 10px;
+.steps__node svg {
+  width: 11px;
+  height: 11px;
   fill: none;
-  stroke: var(--accent-ink);
-  stroke-width: 2;
+  stroke: currentColor;
+  stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.steps__item--done .steps__dot {
-  background: var(--accent);
-  border-color: var(--accent);
+.steps__item--now .steps__node {
+  height: 36px;
 }
 
-.steps__item--now .steps__dot {
-  width: 22px;
-  height: 22px;
-  box-shadow:
-    inset 0 0 0 3px var(--bg-raised),
-    0 0 0 0 transparent;
-}
-
-.steps__item--now {
+.steps__item--done {
   color: var(--text);
-  font-weight: 700;
+}
+
+.steps__item--now .steps__label {
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.steps__time {
+  min-height: 18px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-dim);
 }
 </style>

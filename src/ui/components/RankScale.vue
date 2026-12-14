@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// ランクの目盛り。自分のランクと必要なランクを同じ目盛りの上に並べて、届いているかを見せる
+// ランクの目盛り（六角形の印。自分のランクは水色の輪）。自分のランクと必要なランクを同じ目盛りの上に並べて、届いているかを見せる
 import { computed } from 'vue'
 import { RANKS } from '@/domain/rank'
 
@@ -14,7 +14,7 @@ const summary = computed(() =>
 </script>
 
 <template>
-  <ol class="scale" role="img" :aria-label="summary">
+  <ol class="scale" :class="{ 'scale--plain': !required }" role="img" :aria-label="summary">
     <li
       v-for="(rank, index) in RANKS"
       :key="rank"
@@ -22,8 +22,14 @@ const summary = computed(() =>
       :class="{ 'scale__cell--reached': index <= ownIndex }"
       aria-hidden="true"
     >
-      <span class="scale__mark">{{ rank === required ? '必要' : '' }}</span>
-      <span class="scale__node">{{ rank }}</span>
+      <span v-if="required" class="scale__mark">{{ rank === required ? '必要' : '' }}</span>
+      <span class="scale__slot">
+        <span
+          class="scale__node hex"
+          :class="rank === own ? 'hex--now' : index <= ownIndex ? 'hex--on' : ''"
+          >{{ rank }}</span
+        >
+      </span>
       <span class="scale__mark scale__mark--own">{{ rank === own ? 'あなた' : '' }}</span>
     </li>
   </ol>
@@ -34,8 +40,8 @@ const summary = computed(() =>
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   max-width: 260px;
-  /* 左端の丸を、ほかの行の値の左端にそろえる */
-  margin-left: -16px;
+  /* 左端の印を、ほかの行の値の左端にそろえる */
+  margin-left: -14px;
 }
 
 .scale__cell {
@@ -49,16 +55,22 @@ const summary = computed(() =>
 /* 目盛りをつなぐ線。自分のランクまでは紺、その先は灰色 */
 .scale__cell + .scale__cell::before {
   position: absolute;
-  top: calc(18px + 2px + 16px - 1px);
-  right: 50%;
-  width: 100%;
-  height: 2px;
+  top: calc(var(--scale-top, 20px) + 20px - 2px);
+  right: calc(50% + 20px);
+  width: calc(100% - 40px);
+  height: 4px;
   content: '';
-  background: var(--line);
+  background: repeating-linear-gradient(90deg, var(--line-strong) 0 6px, transparent 6px 10px);
 }
 
 .scale__cell--reached + .scale__cell--reached::before {
+  right: 50%;
+  width: 100%;
   background: var(--accent);
+}
+
+.scale--plain {
+  --scale-top: 0px;
 }
 
 .scale__mark {
@@ -73,24 +85,28 @@ const summary = computed(() =>
   color: var(--accent);
 }
 
-.scale__node {
+.scale__slot {
   position: relative;
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--text-dim);
-  background: var(--bg);
-  border: 2px solid var(--line-strong);
-  border-radius: 50%;
+  height: 40px;
 }
 
-.scale__cell--reached .scale__node {
+.scale__node {
+  height: 30px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-dim);
+}
+
+.scale__node.hex--on,
+.scale__node.hex--now {
   color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
+}
+
+.scale__node.hex--now {
+  height: 40px;
+  font-size: 16px;
 }
 </style>

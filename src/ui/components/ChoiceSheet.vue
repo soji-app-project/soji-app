@@ -9,9 +9,7 @@ defineEmits<{ close: [] }>()
     <div class="sheet__body">
       <div class="sheet__head">
         <h2 id="sheet-title" class="sheet__title">{{ title }}</h2>
-        <button type="button" class="sheet__close cut-line cut-line--quiet" @click="$emit('close')">
-          閉じる
-        </button>
+        <button type="button" class="sheet__close cut-line" @click="$emit('close')">閉じる</button>
       </div>
       <div class="sheet__content"><slot /></div>
     </div>

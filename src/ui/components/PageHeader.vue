@@ -4,12 +4,7 @@ defineProps<{ title: string; back?: boolean }>()
 
 <template>
   <header class="head">
-    <RouterLink
-      v-if="back"
-      to="/"
-      class="head__back cut-line cut-line--quiet"
-      aria-label="探すに戻る"
-    >
+    <RouterLink v-if="back" to="/" class="head__back cut-line" aria-label="探すに戻る">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M15 4 7 12l8 8 1.4-1.4L9.8 12l6.6-6.6z" />
       </svg>
@@ -24,8 +19,23 @@ defineProps<{ title: string; back?: boolean }>()
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  position: relative;
   min-height: var(--tap-min);
   margin-bottom: var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+/* 見出しと本文の区切り。左端を太くして、画面の題名の側を示す */
+.head::after {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 64px;
+  height: 4px;
+  content: '';
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
 }
 
 .head__back {

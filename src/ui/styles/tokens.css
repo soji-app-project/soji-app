@@ -27,6 +27,9 @@
   --attention-bg: var(--bg);
   --attention-line: var(--highlight);
 
+  /* 信号: 水色。いま動いているもの（現在地・進行中の計器・表示中の印）だけ。文字には使わない */
+  --signal: #0096d6;
+
   /* 重ねる幕と影（色みを持たせない） */
   --scrim: rgb(0 0 0 / 0.6);
   --scrim-soft: rgb(0 0 0 / 0.35);
@@ -51,7 +54,7 @@
   --dur-enter: 300ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
-  --radius: 4px;
+  --radius: 0px;
   --nav-height: 64px;
   --tap-min: 48px;
 }

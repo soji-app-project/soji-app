@@ -69,8 +69,8 @@ a {
   white-space: nowrap;
 }
 
-/* 押せるものの形: 四隅を落として左右の端をとがらせた、横長の六角形（docs/DESIGN.md の「形」） */
-/* 塗りのボタンは .cut、枠だけのボタンは .cut-line。情報を囲む枠には使わない */
+/* 形は六角形でそろえる（docs/DESIGN.md の「形」） */
+/* 押せるもの: 左右の端をとがらせた横長の六角形。塗りは .cut、枠だけは .cut-line */
 .cut,
 .cut-line {
   --cut: 16px;
@@ -138,6 +138,121 @@ a {
 .cut-line:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -7px;
+}
+
+/* 情報を囲む枠: 左上と右下の角を落とした六角形。枠は .cut-line と同じ作り方 */
+.plate {
+  --plate-cut: 14px;
+  --plate-w: 1px;
+  --plate-color: var(--line);
+  --plate-fill: var(--bg-raised);
+  --plate-in: calc(var(--plate-cut) - 0.59 * var(--plate-w));
+  position: relative;
+  isolation: isolate;
+  background: var(--plate-color) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--plate-cut) 0,
+    100% 0,
+    100% calc(100% - var(--plate-cut)),
+    calc(100% - var(--plate-cut)) 100%,
+    0 100%,
+    0 var(--plate-cut)
+  );
+}
+
+.plate::before {
+  position: absolute;
+  inset: var(--plate-w);
+  z-index: -1;
+  content: '';
+  background: var(--plate-fill);
+  clip-path: polygon(
+    var(--plate-in) 0,
+    100% 0,
+    100% calc(100% - var(--plate-in)),
+    calc(100% - var(--plate-in)) 100%,
+    0 100%,
+    0 var(--plate-in)
+  );
+}
+
+/* いま操作する対象 */
+.plate--accent {
+  --plate-color: var(--accent);
+  --plate-w: 2px;
+}
+
+/* 終わった・選べないもの */
+.plate--dim {
+  --plate-fill: var(--bg-inset);
+}
+
+.theme-site .plate {
+  --plate-cut: 20px;
+  --plate-w: 2px;
+}
+
+.theme-site .plate--accent {
+  --plate-w: 3px;
+}
+
+/* 状態と段階の印: 縦長の正六角形。中に文字や印を置ける */
+.hex {
+  --hex-w: 2px;
+  --hex-color: var(--line-strong);
+  --hex-fill: var(--bg);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  aspect-ratio: 0.866;
+  background: var(--hex-color);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+.hex::before,
+.hex--now::after {
+  position: absolute;
+  inset: var(--hex-w);
+  z-index: -1;
+  content: '';
+  background: var(--hex-fill);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+/* 済んだ・届いている */
+.hex--on {
+  --hex-color: var(--accent);
+  --hex-fill: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* 現在地: 水色の輪で囲む */
+.hex--now {
+  --hex-color: var(--signal);
+  --hex-fill: var(--bg);
+  color: var(--accent-ink);
+}
+
+.hex--now::after {
+  inset: calc(var(--hex-w) + 3px);
+  background: var(--accent);
+}
+
+/* 印刷では面の色が出ないことがあるので、ふつうの枠に戻す */
+@media print {
+  .plate {
+    background: none !important;
+    border: 2px solid var(--line-strong) !important;
+    clip-path: none;
+  }
+
+  .plate::before {
+    display: none;
+  }
 }
 
 /* 押した瞬間に反応を返す */

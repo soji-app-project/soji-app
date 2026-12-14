@@ -35,7 +35,11 @@ const earnedYen = computed(() => partialPayYen(props.mission, props.checkedInAt,
       予定の終了時刻（{{ formatTime(mission.endsAt) }}）を過ぎています
     </p>
 
-    <p class="gauge__label">予定の時間</p>
+    <div v-if="phase === 'on'" class="gauge__now num" aria-hidden="true">
+      <span class="gauge__now-tag" :style="{ left: `clamp(2.7em, ${ratio * 100}%, 100% - 2.7em)` }">
+        いま {{ formatTime(now) }}
+      </span>
+    </div>
     <div
       class="gauge__bar"
       role="progressbar"
@@ -44,10 +48,15 @@ const earnedYen = computed(() => partialPayYen(props.mission, props.checkedInAt,
       aria-valuemax="100"
       :aria-valuenow="Math.round(ratio * 100)"
     >
-      <div class="gauge__fill" :style="{ width: `${ratio * 100}%` }" />
+      <div
+        class="gauge__fill"
+        :class="{ 'gauge__fill--live': phase === 'on' }"
+        :style="{ width: `${ratio * 100}%` }"
+      />
     </div>
     <div class="gauge__ends num" aria-hidden="true">
       <span>{{ formatTime(mission.startsAt) }}</span>
+      <span class="gauge__label">予定の時間</span>
       <span>{{ formatTime(mission.endsAt) }}</span>
     </div>
 
@@ -87,22 +96,52 @@ const earnedYen = computed(() => partialPayYen(props.mission, props.checkedInAt,
 }
 
 .gauge__label {
-  margin-bottom: 4px;
-  font-size: 13px;
-  color: var(--text-dim);
+  font-size: 12px;
 }
 
+/* 「いま」の札は、帯の現在地の真上に出す（端では枠からはみ出さない位置で止める） */
+.gauge__now {
+  position: relative;
+  height: 22px;
+}
+
+.gauge__now-tag {
+  position: absolute;
+  bottom: 2px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--accent-ink);
+  white-space: nowrap;
+  background: var(--accent);
+  transform: translateX(-50%);
+}
+
+/* 帯: 10 等分の目盛りで切った平行四辺形。進んだぶんを紺、いまの位置を水色で示す */
 .gauge__bar {
-  height: 10px;
-  overflow: hidden;
+  position: relative;
+  height: 14px;
   background: var(--bg-inset);
-  border-radius: 5px;
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+
+.gauge__bar::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(90deg, transparent calc(100% - 2px), var(--bg) 0) 0 0 / 10% 100%;
 }
 
 .gauge__fill {
   height: 100%;
   background: var(--accent);
   transition: width var(--dur-state) linear;
+}
+
+.gauge__fill--live {
+  min-width: 8px;
+  border-right: 8px solid var(--signal);
 }
 
 .gauge__ends {
@@ -113,6 +152,7 @@ const earnedYen = computed(() => partialPayYen(props.mission, props.checkedInAt,
   color: var(--text-dim);
 }
 
+/* 読み値: 縦の線で区切って計器の列にする */
 .gauge__reads {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -120,14 +160,22 @@ const earnedYen = computed(() => partialPayYen(props.mission, props.checkedInAt,
   margin-top: var(--space-3);
 }
 
+.gauge__read {
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--line-strong);
+}
+
 .gauge__read dt {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-dim);
+  white-space: nowrap;
 }
 
 .gauge__read dd {
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--accent);
   white-space: nowrap;
 }
 

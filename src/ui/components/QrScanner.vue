@@ -80,7 +80,7 @@ function submitManual(): void {
     <div class="scan__body">
       <!-- 到着を記録できたら、時刻と次にすることを出す -->
       <div v-if="arrivedAt" class="scan__done enter" role="status">
-        <span class="scan__check" aria-hidden="true">
+        <span class="scan__check hex hex--on" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="36" height="36">
             <path
               d="M5 12.5l4.5 4.5L19 7.5"
@@ -106,9 +106,7 @@ function submitManual(): void {
       <template v-else>
         <div class="scan__head">
           <h2 id="scan-title" class="scan__title">現場の QR を読み取る</h2>
-          <button type="button" class="scan__close cut-line cut-line--quiet" @click="emit('close')">
-            閉じる
-          </button>
+          <button type="button" class="scan__close cut-line" @click="emit('close')">閉じる</button>
         </div>
 
         <p v-if="cameraState === 'unavailable'" class="scan__fallback">
@@ -218,7 +216,8 @@ function submitManual(): void {
   position: relative;
   width: 56%;
   aspect-ratio: 1;
-  border: 2px solid var(--accent);
+  /* カメラが動いているあいだの照準は水色（信号の色） */
+  border: 3px solid var(--signal);
   box-shadow: 0 0 0 100vmax var(--scrim-soft);
 }
 
@@ -232,13 +231,7 @@ function submitManual(): void {
 }
 
 .scan__check {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-radius: 50%;
+  height: 72px;
 }
 
 .scan__time {

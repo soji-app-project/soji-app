@@ -29,13 +29,15 @@ const availability = computed(() => {
   return `残り ${seatsLeft.value} 枠`
 })
 const open = computed(() => !locked.value && seatsLeft.value > 0)
+// 枠の印は、数えられる人数のときだけ出す
+const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
 </script>
 
 <template>
   <RouterLink
     :to="{ name: 'mission', params: { id: mission.id } }"
-    class="card"
-    :class="{ 'card--closed': !open }"
+    class="card plate"
+    :class="{ 'card--closed plate--dim': !open }"
   >
     <div class="card__top">
       <span class="card__until">開始まで {{ formatUntil(mission.startsAt, now) }}</span>
@@ -63,7 +65,16 @@ const open = computed(() => !locked.value && seatsLeft.value > 0)
 
     <div class="card__bottom">
       <p class="card__availability">
-        <AppIcon name="people" />
+        <!-- 枠の数だけ印を並べ、空いている枠を紺で示す -->
+        <span v-if="showPips" class="card__pips" aria-hidden="true">
+          <span
+            v-for="n in mission.capacity"
+            :key="n"
+            class="card__pip"
+            :class="{ 'card__pip--open': n <= seatsLeft }"
+          />
+        </span>
+        <AppIcon v-else name="people" />
         <span>{{ availability }}</span>
       </p>
       <p class="card__reward num">{{ formatYen(mission.rewardYen) }}</p>
@@ -75,13 +86,26 @@ const open = computed(() => !locked.value && seatsLeft.value > 0)
 .card {
   display: block;
   padding: var(--space-4);
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
 }
 
 .card:hover {
-  border-color: var(--line-strong);
+  --plate-color: var(--line-strong);
+}
+
+.card__pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.card__pip {
+  width: 9px;
+  height: 16px;
+  background: var(--line);
+  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+}
+
+.card__pip--open {
+  background: var(--accent);
 }
 
 .card__top {
@@ -158,11 +182,7 @@ const open = computed(() => !locked.value && seatsLeft.value > 0)
   color: var(--reward);
 }
 
-/* 応募できない案件（ランク不足・満員）は灰色の面にして、応募できる案件と見分ける */
-.card--closed {
-  background: var(--bg-inset);
-}
-
+/* 応募できない案件（ランク不足・満員）は灰色の面にして、応募できる案件と見分ける（面は .plate--dim） */
 .card--closed .card__availability,
 .card--closed .card__reward {
   color: var(--text-dim);

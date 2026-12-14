@@ -140,6 +140,7 @@ onMounted(() => void me.run())
   font-size: 28px;
   font-weight: 700;
   line-height: 1.3;
+  color: var(--accent);
 }
 
 .stats__value--reward {

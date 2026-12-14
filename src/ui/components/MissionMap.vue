@@ -226,9 +226,10 @@ onBeforeUnmount(() => {
 .map-here {
   width: 18px;
   height: 18px;
-  background: var(--accent);
+  /* 現在地は地図の慣習どおり丸のまま、色は信号の水色 */
+  background: var(--signal);
   border: 3px solid var(--bg);
   border-radius: 50%;
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--signal) 30%, transparent);
 }
 </style>

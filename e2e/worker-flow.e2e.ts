@@ -104,13 +104,28 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
   await shot(page, '10-profile')
 })
 
-test('途中で終えて退勤すると、働いた時間のぶんの額になる', async ({ page }) => {
+test('途中で終えて退勤すると、働いた時間のぶんの額になる', async ({ page, browser }) => {
   await applyTo(page, /客室清掃 12 室/)
   await page.goto('/sorties')
   await page.getByRole('button', { name: /到着して QR を読み取る/ }).click()
   await page.getByLabel('コードを手で入力する').fill(await checkinCodeOf(page, SOON_TITLE))
   await page.getByRole('button', { name: '到着を記録する' }).click()
   await page.getByRole('button', { name: 'ミッションに戻る' }).click()
+
+  // 作業の途中の計器を写す（同じワーカーの別の画面で、時計だけを開始の 90 分後に進める）
+  const later = await browser.newContext({
+    storageState: await page.context().storageState(),
+    viewport: page.viewportSize(),
+    deviceScaleFactor: await page.evaluate(() => window.devicePixelRatio),
+    reducedMotion: 'reduce',
+  })
+  const laterPage = await later.newPage()
+  await laterPage.clock.install({ time: Date.now() + 110 * 60 * 1000 })
+  await laterPage.goto('/sorties')
+  await expect(laterPage.getByText('1 時間 30 分')).toBeVisible()
+  await shot(laterPage, '07-working-midway')
+  await later.close()
+
   await page.getByRole('button', { name: /作業を終えて退勤する/ }).click()
 
   await page.getByRole('button', { name: /途中で終える/ }).click()

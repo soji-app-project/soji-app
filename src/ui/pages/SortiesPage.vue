@@ -209,7 +209,15 @@ onMounted(async () => {
           </p>
         </template>
         <template v-else>
-          <StatusSteps class="sortie__steps" :status="item.assignment.status" />
+          <StatusSteps
+            class="sortie__steps"
+            :status="item.assignment.status"
+            :times="{
+              working: item.assignment.checkedInAt,
+              completed: item.assignment.checkedOutAt,
+              approved: item.assignment.approvedAt,
+            }"
+          />
 
           <template v-if="item.assignment.status === 'applied'">
             <PrimaryButton @click="openScanner(item.assignment.id)">

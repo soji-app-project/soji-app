@@ -191,7 +191,11 @@ onBeforeUnmount(() => clearInterval(timer))
           分後に自動で承認されます。
         </p>
         <ul class="cards">
-          <li v-for="row in waiting" :key="row.member.assignment.id" class="review">
+          <li
+            v-for="row in waiting"
+            :key="row.member.assignment.id"
+            class="review plate plate--accent"
+          >
             <p class="review__who">
               {{ row.member.workerName }}
               <span class="review__rank">ランク {{ row.member.workerRank }}</span>
@@ -283,7 +287,7 @@ onBeforeUnmount(() => clearInterval(timer))
         <h2 id="missions-title" class="section__title">案件ごとの状況</h2>
         <p class="section__lead">ランクは清掃の熟練度です（高い順に S・A・B・C）。</p>
         <ul class="cards">
-          <li v-for="m in missions" :key="m.id" class="mission">
+          <li v-for="m in missions" :key="m.id" class="mission plate">
             <p class="mission__when">
               {{ formatDay(m.startsAt) }} {{ formatTimeRange(m.startsAt, m.endsAt) }}
             </p>
@@ -324,7 +328,7 @@ onBeforeUnmount(() => clearInterval(timer))
           コードを読み取って作業を始めます。印刷して入口に貼ってください。
         </p>
         <ul class="cards">
-          <li v-for="m in missions" :key="m.id" class="qr">
+          <li v-for="m in missions" :key="m.id" class="qr plate">
             <img
               v-if="qrById[m.id]"
               class="qr__image"
@@ -383,7 +387,6 @@ onBeforeUnmount(() => clearInterval(timer))
   color: var(--accent);
   background: var(--bg);
   border: 3px solid var(--accent);
-  border-radius: 10px;
 }
 
 /* 表示中のタブは灰色の面にする（紺の塗りは次に押すボタンだけに使う） */
@@ -399,7 +402,6 @@ onBeforeUnmount(() => clearInterval(timer))
   font-weight: 700;
   color: var(--warn);
   border: 2px solid var(--warn);
-  border-radius: 8px;
 }
 
 .summary {
@@ -474,10 +476,7 @@ onBeforeUnmount(() => clearInterval(timer))
 
 .review {
   padding: var(--space-5);
-  background: var(--bg);
-  /* いま操作する対象の枠は紺にする（赤は件数の 1 か所だけ） */
-  border: 3px solid var(--accent);
-  border-radius: 10px;
+  /* いま操作する対象の枠は紺にする（赤は件数の 1 か所だけ）。枠は .plate--accent */
 }
 
 .review__who {
@@ -499,7 +498,6 @@ onBeforeUnmount(() => clearInterval(timer))
   padding: var(--space-3) var(--space-4);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
 }
 
 .review__facts dt {
@@ -533,7 +531,6 @@ onBeforeUnmount(() => clearInterval(timer))
   padding: var(--space-4);
   background: var(--bg);
   border: 2px solid var(--line-strong);
-  border-radius: 8px;
 }
 
 .confirm__text {
@@ -545,7 +542,6 @@ onBeforeUnmount(() => clearInterval(timer))
   padding: var(--space-2) var(--space-5);
   font-size: 1.1em;
   font-weight: 800;
-  border-radius: 10px;
 }
 
 .btn:disabled {
@@ -581,8 +577,6 @@ onBeforeUnmount(() => clearInterval(timer))
 .mission,
 .qr {
   padding: var(--space-5);
-  border: 2px solid var(--line);
-  border-radius: 10px;
   break-inside: avoid;
 }
 
@@ -623,14 +617,24 @@ onBeforeUnmount(() => clearInterval(timer))
   font-weight: 700;
 }
 
-/* 状態の表示（押せるものに見えないよう、枠を付けず印と文字だけにする） */
+/* 状態の表示（押せるものに見えないよう、枠を付けず六角形の印と文字だけにする） */
 .status {
   font-weight: 700;
 }
 
 .status::before {
-  content: '●';
-  margin-right: 6px;
+  display: inline-block;
+  width: 0.62em;
+  height: 0.72em;
+  margin-right: 8px;
+  content: '';
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+/* 作業中（いま動いている）の印は水色 */
+.status--working::before {
+  background: var(--signal);
 }
 
 .status--applied {
