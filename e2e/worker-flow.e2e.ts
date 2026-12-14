@@ -52,7 +52,7 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
   await expect(page.getByRole('button', { name: /出撃する/ })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Google マップで場所を見る' })).toHaveAttribute(
     'href',
-    /google\.com\/maps\/search\/\?api=1&query=35\.6909,139\.7046/,
+    /google\.com\/maps\/search\/\?api=1&query=.*%E6%96%B0%E5%AE%BF/,
   )
   await shot(page, '03-mission-detail')
 

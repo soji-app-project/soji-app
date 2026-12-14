@@ -65,10 +65,25 @@ describe('formatYen', () => {
 })
 
 describe('placeUrl', () => {
-  it('正常系: 現場の緯度と経度を入れた Google マップの場所の URL を返すこと', () => {
-    expect(placeUrl({ lat: 35.6909, lng: 139.7046 })).toBe(
-      'https://www.google.com/maps/search/?api=1&query=35.6909,139.7046',
+  const place = {
+    companyName: 'テストホテル',
+    address: '東京都新宿区新宿 3-1-1 テストビル 2 階',
+    lat: 35.6909,
+    lng: 139.7046,
+  }
+
+  it('正常系: 施設名と住所を検索語にした Google マップの URL を返すこと', () => {
+    const url = new URL(placeUrl(place))
+    expect(url.origin + url.pathname).toBe('https://www.google.com/maps/search/')
+    expect(url.searchParams.get('api')).toBe('1')
+    expect(url.searchParams.get('query')).toBe(
+      'テストホテル 東京都新宿区新宿 3-1-1 テストビル 2 階',
     )
+  })
+
+  it('境界値: 住所が空のとき、緯度と経度を検索語にすること', () => {
+    const url = new URL(placeUrl({ ...place, address: '' }))
+    expect(url.searchParams.get('query')).toBe('35.6909,139.7046')
   })
 })
 

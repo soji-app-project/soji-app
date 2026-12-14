@@ -15,6 +15,7 @@ export function buildMission(overrides: Partial<Mission> = {}): Mission {
     title: '客室清掃',
     description: '客室の清掃',
     area: '新宿',
+    address: '東京都新宿区新宿 3-1-1 テストビル 2 階',
     nearestStation: '新宿',
     walkMinutes: 5,
     lat: 35.69,

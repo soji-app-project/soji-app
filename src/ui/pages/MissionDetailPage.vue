@@ -124,7 +124,11 @@ onMounted(() => void detail.run())
       <div class="facts__row">
         <dt>場所</dt>
         <dd>
-          {{ mission.area }}（{{ mission.nearestStation }}駅 徒歩 {{ mission.walkMinutes }} 分）
+          <span v-if="mission.address" class="facts__address">{{ mission.address }}</span>
+          <span class="facts__access"
+            >{{ mission.area }}（{{ mission.nearestStation }}駅 徒歩
+            {{ mission.walkMinutes }} 分）</span
+          >
           <a class="facts__map" :href="placeUrl(mission)" target="_blank" rel="noopener">
             Google マップで場所を見る
           </a>
@@ -238,6 +242,11 @@ onMounted(() => void detail.run())
 .facts__row--block {
   grid-template-columns: 1fr;
   gap: var(--space-1);
+}
+
+.facts__address,
+.facts__access {
+  display: block;
 }
 
 .facts__map {

@@ -16,6 +16,7 @@ export const missions = sqliteTable(
     title: text('title').notNull(),
     description: text('description').notNull(),
     area: text('area').notNull(),
+    address: text('address').notNull().default(''),
     nearestStation: text('nearest_station').notNull(),
     walkMinutes: integer('walk_minutes').notNull(),
     lat: real('lat').notNull(),

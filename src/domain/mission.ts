@@ -9,6 +9,8 @@ export interface Mission {
   title: string
   description: string
   area: string
+  // 建物名と階まで含めた住所（地図で現場を探すときの検索語になる）
+  address: string
   nearestStation: string
   walkMinutes: number
   // 現場の位置

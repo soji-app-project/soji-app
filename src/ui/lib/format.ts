@@ -59,6 +59,15 @@ export function extractCheckinCode(scanned: string): string {
 }
 
 // 現場の場所を Google マップで開く URL（API キーは要らない。道順は地図アプリの側で調べてもらう）
-export function placeUrl(point: { lat: number; lng: number }): string {
-  return `https://www.google.com/maps/search/?api=1&query=${point.lat},${point.lng}`
+// 施設名と住所で探してもらい、地図の側に名前と住所が出るようにする。住所が無い案件だけ緯度と経度で開く
+export function placeUrl(place: {
+  companyName: string
+  address: string
+  lat: number
+  lng: number
+}): string {
+  const query = place.address
+    ? `${place.companyName} ${place.address}`
+    : `${place.lat},${place.lng}`
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }

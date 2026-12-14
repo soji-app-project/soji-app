@@ -15,6 +15,7 @@ const TEMPLATES: Template[] = [
   {
     companyName: 'ホテル ルミエール新宿',
     siteName: '本館 8F',
+    address: '東京都新宿区新宿 3-5-6 ルミエール新宿 本館 8 階',
     title: '客室清掃 12 室（ベッドメイク込み）',
     description: 'チェックアウト後の客室清掃です。リネン交換、水回り、掃除機がけまでを担当します。',
     area: '新宿',
@@ -31,6 +32,7 @@ const TEMPLATES: Template[] = [
   {
     companyName: 'クリーンワークス渋谷',
     siteName: 'オフィスビル 3〜5F',
+    address: '東京都渋谷区道玄坂 1-2-3 渋谷ワークスビル 3 階',
     title: 'オフィス定期清掃（床・ゴミ回収）',
     description: '終業後のオフィスフロア清掃です。ゴミ回収、床のモップがけ、給湯室の拭き上げ。',
     area: '渋谷',
@@ -47,6 +49,7 @@ const TEMPLATES: Template[] = [
   {
     companyName: 'ステイ浅草リバーサイド',
     siteName: '民泊 3 部屋',
+    address: '東京都台東区花川戸 1-4-1 リバーサイド浅草 2 階',
     title: '民泊のターンオーバー清掃',
     description:
       '次のゲストの到着までに 3 部屋を仕上げます。写真つきの手順書を現場で確認できます。',
@@ -64,6 +67,7 @@ const TEMPLATES: Template[] = [
   {
     companyName: 'グランドベイ品川',
     siteName: '大浴場・サウナ',
+    address: '東京都港区高輪 3-26-27 グランドベイ品川 地下 1 階',
     title: '大浴場の深夜清掃（高圧洗浄あり）',
     description: '営業終了後の浴場清掃です。高圧洗浄機と薬剤を扱うため経験者向けの案件です。',
     area: '品川',
@@ -80,6 +84,7 @@ const TEMPLATES: Template[] = [
   {
     companyName: '池袋メディカルモール',
     siteName: 'クリニック共用部',
+    address: '東京都豊島区東池袋 1-5-6 池袋メディカルモール 4 階',
     title: '共用部の日常清掃とトイレ清掃',
     description: '待合と廊下、トイレの清掃です。消毒の手順が決まっています。',
     area: '池袋',
@@ -96,6 +101,7 @@ const TEMPLATES: Template[] = [
   {
     companyName: 'ホテル ルミエール新宿',
     siteName: 'スイートフロア',
+    address: '東京都新宿区新宿 3-5-6 ルミエール新宿 本館 22 階',
     title: 'スイートルーム特別清掃（検品あり）',
     description: '最上位ランク向けです。仕上げ検品まで 1 人で担当します。',
     area: '新宿',

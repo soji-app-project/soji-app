@@ -10,6 +10,7 @@ export const missionSchema = z.object({
   title: z.string(),
   description: z.string(),
   area: z.string(),
+  address: z.string(),
   nearestStation: z.string(),
   walkMinutes: z.number(),
   lat: z.number(),

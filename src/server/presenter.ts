@@ -12,6 +12,7 @@ export function toMissionDto(mission: Mission, appliedCount: number): MissionDto
     title: mission.title,
     description: mission.description,
     area: mission.area,
+    address: mission.address,
     nearestStation: mission.nearestStation,
     walkMinutes: mission.walkMinutes,
     lat: mission.lat,
