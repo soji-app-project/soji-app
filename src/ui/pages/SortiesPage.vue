@@ -177,7 +177,7 @@ onMounted(async () => {
         <div v-else-if="item.assignment.status === 'completed'" class="sortie__result">
           <p>企業の確認を待っています</p>
           <p class="sortie__countdown">
-            <span class="hud">{{ approvalCountdown(item) }}</span> 後に自動で確定します
+            あと <span class="sortie__time">{{ approvalCountdown(item) }}</span> で自動で確定します
           </p>
         </div>
         <div v-else class="sortie__result sortie__result--ok">
@@ -261,8 +261,9 @@ onMounted(async () => {
   color: var(--text-dim);
 }
 
-.sortie__countdown .hud {
-  font-size: 18px;
+.sortie__time {
+  font-size: 17px;
+  font-weight: 700;
   color: var(--accent);
 }
 

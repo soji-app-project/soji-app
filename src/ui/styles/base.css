@@ -13,6 +13,10 @@ body {
   background: #060a13;
   font-family: var(--font-body);
   line-height: 1.6;
+  /* 日本語は文節の切れ目で折り返す */
+  word-break: auto-phrase;
+  line-break: strict;
+  text-wrap: pretty;
 }
 
 h1,
@@ -49,13 +53,6 @@ a {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-/* 日本語の見出しは文節の途中で折り返さない */
-h1,
-h2 {
-  word-break: auto-phrase;
-  text-wrap: pretty;
 }
 
 .hud {

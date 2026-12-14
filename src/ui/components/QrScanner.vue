@@ -94,6 +94,8 @@ function submitManual(): void {
           id="scan-code"
           v-model="manual"
           class="scan__input hud"
+          :class="{ 'scan__input--error': error }"
+          :aria-invalid="error ? 'true' : undefined"
           autocomplete="off"
           autocapitalize="characters"
           inputmode="text"
@@ -222,6 +224,11 @@ function submitManual(): void {
   background: var(--bg-inset);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
+}
+
+.scan__input--error {
+  border-color: var(--warn);
+  border-width: 2px;
 }
 
 .scan__input::placeholder {

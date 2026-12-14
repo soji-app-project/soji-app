@@ -43,6 +43,7 @@ export const workerSchema = z.object({
   name: z.string(),
   rank: rankSchema,
   completedCount: z.number(),
+  pendingCount: z.number(),
   confirmedRewardYen: z.number(),
 })
 export type WorkerDto = z.infer<typeof workerSchema>

@@ -153,9 +153,29 @@ onMounted(() => {
 }
 
 .filter__check {
-  width: 22px;
-  height: 22px;
-  accent-color: var(--accent);
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  background: var(--bg-inset);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.filter__check:checked {
+  background: var(--accent);
+}
+
+.filter__check:checked::after {
+  content: '';
+  width: 12px;
+  height: 7px;
+  margin-top: -3px;
+  border-left: 3px solid var(--accent-ink);
+  border-bottom: 3px solid var(--accent-ink);
+  transform: rotate(-45deg);
 }
 
 .count {

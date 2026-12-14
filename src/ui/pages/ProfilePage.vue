@@ -45,6 +45,9 @@ onMounted(() => void me.run())
         <dd class="stats__value stats__value--reward">
           {{ formatYen(me.data.value.confirmedRewardYen) }}
         </dd>
+        <dd v-if="me.data.value.pendingCount > 0" class="stats__pending">
+          ほかに承認待ち {{ me.data.value.pendingCount }} 件
+        </dd>
       </HudPanel>
     </dl>
 
@@ -77,7 +80,7 @@ onMounted(() => void me.run())
 }
 
 .id__no {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -88,8 +91,13 @@ onMounted(() => void me.run())
   margin-top: var(--space-3);
 }
 
+.stats__pending {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
 .stats__label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-dim);
 }
 

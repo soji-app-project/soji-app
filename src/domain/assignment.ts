@@ -104,6 +104,8 @@ export function settleAutoApproval(assignment: Assignment, now: number): Assignm
 export interface WorkRecord {
   // 退勤まで終えた件数（確定前を含む）
   completedCount: number
+  // そのうち企業の承認を待っている件数
+  pendingCount: number
   // 確定した報酬の合計（承認待ちの分は含めない）
   confirmedRewardYen: number
 }
@@ -113,6 +115,7 @@ export function summarizeWorkRecord(
 ): WorkRecord {
   return {
     completedCount: items.filter((i) => i.status === 'completed' || i.status === 'approved').length,
+    pendingCount: items.filter((i) => i.status === 'completed').length,
     confirmedRewardYen: items
       .filter((i) => i.status === 'approved')
       .reduce((sum, i) => sum + i.rewardYen, 0),

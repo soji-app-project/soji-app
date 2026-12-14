@@ -52,7 +52,7 @@ withDefaults(
 }
 
 .primary__sub {
-  font-size: 10px;
-  opacity: 0.75;
+  font-size: 12px;
+  font-weight: 700;
 }
 </style>

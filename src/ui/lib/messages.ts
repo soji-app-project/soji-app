@@ -9,7 +9,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   RANK_TOO_LOW: 'ランクが足りません',
   FULL: '満員になりました',
   INVALID_STATUS: 'この操作は今はできません。画面を更新してください',
-  WRONG_CODE: 'コードが違います。現場の QR を読み取り直してください',
+  WRONG_CODE: 'コードが違います。QR を読み取り直すか、コードを確かめて入力し直してください',
   TOO_EARLY: '到着の受付は開始 30 分前からです',
   ENDED: 'この案件は終了しました',
   INTERNAL: '通信に失敗しました。電波の良い場所でもう一度お試しください',

@@ -30,7 +30,8 @@ defineProps<{ code: string; title: string; back?: boolean }>()
   place-items: center;
   width: var(--tap-min);
   height: var(--tap-min);
-  margin-left: calc(var(--space-3) * -1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
 }
 
 .head__back svg {

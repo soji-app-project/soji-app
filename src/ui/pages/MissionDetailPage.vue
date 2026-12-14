@@ -124,6 +124,7 @@ onMounted(() => void detail.run())
         >
           {{ blockedLabel ?? '出撃する' }}
         </PrimaryButton>
+        <NextLink v-if="blockedLabel" to="/" class="launch__link">ほかのミッションを探す</NextLink>
       </template>
     </div>
   </template>

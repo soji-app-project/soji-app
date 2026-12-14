@@ -201,7 +201,7 @@ describe('settleAutoApproval', () => {
 })
 
 describe('summarizeWorkRecord', () => {
-  it('正常系: 件数には退勤済みと確定を数え、報酬には確定した分だけを足すこと', () => {
+  it('正常系: 件数には退勤済みと確定を数え、承認待ちは別に数え、報酬には確定した分だけを足すこと', () => {
     const record = summarizeWorkRecord([
       { status: 'applied', rewardYen: 1000 },
       { status: 'working', rewardYen: 2000 },
@@ -209,10 +209,14 @@ describe('summarizeWorkRecord', () => {
       { status: 'approved', rewardYen: 8000 },
       { status: 'approved', rewardYen: 500 },
     ])
-    expect(record).toEqual({ completedCount: 3, confirmedRewardYen: 8500 })
+    expect(record).toEqual({ completedCount: 3, pendingCount: 1, confirmedRewardYen: 8500 })
   })
 
   it('境界値: 記録が無い場合、どちらも 0 を返すこと', () => {
-    expect(summarizeWorkRecord([])).toEqual({ completedCount: 0, confirmedRewardYen: 0 })
+    expect(summarizeWorkRecord([])).toEqual({
+      completedCount: 0,
+      pendingCount: 0,
+      confirmedRewardYen: 0,
+    })
   })
 })

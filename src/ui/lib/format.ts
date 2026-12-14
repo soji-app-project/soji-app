@@ -28,12 +28,12 @@ export function formatUntil(at: number, now: number): string {
   return `あと ${Math.floor(hours / 24)} 日`
 }
 
-// 残り時間を mm:ss にする
+// 残り時間を「15 分 01 秒」の形にする（時刻と見間違えないよう単位を付ける）
 export function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000))
-  const m = String(Math.floor(total / 60)).padStart(2, '0')
+  const m = String(Math.floor(total / 60))
   const s = String(total % 60).padStart(2, '0')
-  return `${m}:${s}`
+  return `${m} 分 ${s} 秒`
 }
 
 // QR の中身（URL またはコードそのもの）から到着確認コードを取り出す（取り出せなければ空文字）

@@ -60,6 +60,7 @@ test('探す→出撃→QR で到着→退勤まで 1 人で進められる', as
   // 承認待ちの報酬は「確定した報酬」にまだ入らない
   await expect(page.getByText('1件')).toBeVisible()
   await expect(page.getByText('¥0')).toBeVisible()
+  await expect(page.getByText('ほかに承認待ち 1 件')).toBeVisible()
   await shot(page, '09-profile')
 })
 

@@ -89,7 +89,7 @@ const seatsLeft = computed(() => Math.max(0, props.mission.capacity - props.miss
 
 .card__until {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--accent);
 }
@@ -140,7 +140,7 @@ const seatsLeft = computed(() => Math.max(0, props.mission.capacity - props.miss
 
 .card__note {
   margin-top: var(--space-2);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ok);
 }
 

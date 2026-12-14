@@ -42,12 +42,12 @@ describe('formatUntil', () => {
 })
 
 describe('formatCountdown', () => {
-  it('正常系: 残り 14 分 5 秒を 14:05 と表すこと', () => {
-    expect(formatCountdown(14 * MINUTE + 5000)).toBe('14:05')
+  it('正常系: 残り 14 分 5 秒を「14 分 05 秒」と表すこと', () => {
+    expect(formatCountdown(14 * MINUTE + 5000)).toBe('14 分 05 秒')
   })
 
-  it('境界値: 残りが負の場合、00:00 と表すこと', () => {
-    expect(formatCountdown(-1)).toBe('00:00')
+  it('境界値: 残りが負の場合、「0 分 00 秒」と表すこと', () => {
+    expect(formatCountdown(-1)).toBe('0 分 00 秒')
   })
 })
 
