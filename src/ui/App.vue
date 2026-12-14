@@ -24,8 +24,8 @@ const isSite = computed(() => route.meta.theme === 'site')
   min-height: 100dvh;
   color: var(--text);
   background:
-    linear-gradient(var(--bg-inset) 1px, transparent 1px) 0 0 / 100% 32px,
-    linear-gradient(90deg, var(--bg-inset) 1px, transparent 1px) 0 0 / 32px 100%,
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 32px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 100%,
     var(--bg);
 }
 

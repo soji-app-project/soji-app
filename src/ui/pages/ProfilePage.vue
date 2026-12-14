@@ -52,11 +52,7 @@ onMounted(() => void me.run())
       </HudPanel>
     </dl>
 
-    <HudPanel
-      v-if="me.data.value.lateCancelCount + me.data.value.noShowCount > 0"
-      class="trust"
-      tone="dim"
-    >
+    <HudPanel v-if="me.data.value.lateCancelCount + me.data.value.noShowCount > 0" class="trust">
       <p class="trust__title">信頼の記録</p>
       <p class="trust__row" :class="{ 'trust__row--warn': me.data.value.lateCancelCount > 0 }">
         直前の取り消し {{ me.data.value.lateCancelCount }} 回

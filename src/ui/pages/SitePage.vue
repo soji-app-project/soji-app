@@ -249,7 +249,7 @@ onBeforeUnmount(() => clearInterval(timer))
                 >
                   はい、額を変えて確定する
                 </button>
-                <button type="button" class="btn btn--plain" @click="askingPartialId = null">
+                <button type="button" class="btn btn--main" @click="askingPartialId = null">
                   やめる
                 </button>
               </div>
@@ -384,9 +384,11 @@ onBeforeUnmount(() => clearInterval(timer))
   border-radius: 10px;
 }
 
+/* 表示中のタブは灰色の面にする（紺の塗りは次に押すボタンだけに使う） */
 .tabs__item[aria-current='page'] {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent);
+  background: var(--bg-inset);
+  border-color: var(--line-strong);
 }
 
 .alert {
@@ -405,19 +407,21 @@ onBeforeUnmount(() => clearInterval(timer))
   margin-top: var(--space-4);
 }
 
+/* 件数の表示は押せるものに見えないよう、枠で囲まず下線だけにする */
 .summary__item {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: var(--space-2) var(--space-4);
-  background: var(--bg-raised);
-  border: 2px solid var(--line);
-  border-radius: 10px;
+  padding: var(--space-2) var(--space-2);
+  border-bottom: 3px solid var(--line);
 }
 
 .summary__item--attention {
-  background: var(--attention-bg);
   border-color: var(--attention-line);
+}
+
+.summary__item--attention .summary__value {
+  color: var(--attention-line);
 }
 
 .summary__label {
@@ -525,7 +529,7 @@ onBeforeUnmount(() => clearInterval(timer))
   margin-top: var(--space-3);
   padding: var(--space-4);
   background: var(--bg);
-  border: 2px solid var(--warn);
+  border: 2px solid var(--line-strong);
   border-radius: 8px;
 }
 
@@ -555,15 +559,15 @@ onBeforeUnmount(() => clearInterval(timer))
 
 .btn--plain {
   flex: 1 1 220px;
-  color: var(--text);
+  color: var(--accent);
   background: var(--bg);
   border: 3px solid var(--line-strong);
 }
 
 .btn--danger {
   flex: 1 1 220px;
-  color: var(--bg);
-  background: var(--warn);
+  color: var(--warn);
+  background: var(--bg);
   border: 3px solid var(--warn);
 }
 
@@ -636,10 +640,8 @@ onBeforeUnmount(() => clearInterval(timer))
 
 .status--completed {
   color: var(--text);
-}
-
-.status--completed::before {
-  color: var(--attention-line);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .status--approved {

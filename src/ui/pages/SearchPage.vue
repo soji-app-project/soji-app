@@ -315,7 +315,7 @@ onMounted(() => {
   padding: 0 var(--space-2);
   font-size: 14px;
   color: var(--text);
-  background: var(--bg-inset);
+  background: var(--bg);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
 }
@@ -331,9 +331,11 @@ onMounted(() => {
   border-radius: var(--radius);
 }
 
+/* 開いているあいだは灰色の面にする（塗りは次に押す「この範囲で探す」だけにする） */
 .filter__map[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent);
+  background: var(--bg-inset);
+  border-color: var(--line-strong);
 }
 
 .filter__msg {
@@ -362,7 +364,7 @@ onMounted(() => {
   width: 26px;
   height: 26px;
   margin: 0;
-  background: var(--bg-inset);
+  background: var(--bg);
   border: 2px solid var(--accent);
   border-radius: var(--radius);
 }

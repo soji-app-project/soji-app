@@ -119,7 +119,7 @@ function submitManual(): void {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgb(0 0 0 / 0.7);
+  background: var(--scrim);
 }
 
 .scan__body {
@@ -183,7 +183,7 @@ function submitManual(): void {
   width: 56%;
   aspect-ratio: 1;
   border: 2px solid var(--accent);
-  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35);
+  box-shadow: 0 0 0 100vmax var(--scrim-soft);
 }
 
 .scan__msg {
@@ -221,7 +221,7 @@ function submitManual(): void {
   padding: 0 var(--space-4);
   font-size: 22px;
   color: var(--text);
-  background: var(--bg-inset);
+  background: var(--bg);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
 }

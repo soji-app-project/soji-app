@@ -29,16 +29,19 @@ defineProps<{ rank: string; size?: 'sm' | 'lg' }>()
   border-width: 2px;
 }
 
+/* ランクは色を増やさず、塗りの有無と文字で表す（上位の A・S は紺の塗り） */
 .rank--C {
   color: var(--text-dim);
 }
+
 .rank--B {
-  color: var(--ok);
-}
-.rank--A {
   color: var(--accent);
 }
+
+.rank--A,
 .rank--S {
-  color: var(--reward);
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 </style>

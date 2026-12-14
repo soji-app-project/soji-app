@@ -186,6 +186,11 @@ onBeforeUnmount(() => {
 
 <!-- 地図の上の印は地図ライブラリが作る要素なので、スコープなしで書く -->
 <style>
+/* 地図の絵は灰色にして、紺の札を目立たせる（色の決まり: 色相を増やさない） */
+.maplibregl-canvas {
+  filter: grayscale(1);
+}
+
 .map-pin {
   min-height: 40px;
   padding: 4px 12px;
@@ -197,7 +202,7 @@ onBeforeUnmount(() => {
   background: var(--reward);
   border: 2px solid var(--bg);
   border-radius: var(--radius);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.5);
+  box-shadow: var(--shadow);
   cursor: pointer;
 }
 
@@ -216,14 +221,14 @@ onBeforeUnmount(() => {
 
 .map-pin--locked {
   color: var(--text);
-  background: var(--line-strong);
+  background: var(--bg-inset);
 }
 
 .map-here {
   width: 18px;
   height: 18px;
   background: var(--accent);
-  border: 3px solid var(--focus);
+  border: 3px solid var(--bg);
   border-radius: 50%;
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent);
 }

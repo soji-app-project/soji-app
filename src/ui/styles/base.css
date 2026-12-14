@@ -10,7 +10,7 @@ html {
 
 body {
   margin: 0;
-  background: #060a13;
+  background: var(--bg);
   font-family: var(--font-body);
   line-height: 1.6;
   /* 日本語は文節の切れ目で折り返す */

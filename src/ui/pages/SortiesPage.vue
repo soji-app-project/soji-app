@@ -306,7 +306,7 @@ onMounted(async () => {
     <p v-else class="sheet__note sheet__note--warn">
       開始まで 24 時間を切っています。取り消すと「直前の取り消し」としてプロフィールに記録されます。
     </p>
-    <p class="sheet__note sheet__note--warn">取り消したミッションには応募し直せません。</p>
+    <p class="sheet__note sheet__note--bold">取り消したミッションには応募し直せません。</p>
     <p v-if="sheetError" class="sheet__error" role="alert">{{ sheetError }}</p>
     <PrimaryButton @click="cancellingId = null">取り消さずに戻る</PrimaryButton>
     <button type="button" class="sheet__danger" :disabled="busyId !== null" @click="cancel">
@@ -413,8 +413,8 @@ onMounted(async () => {
   padding: var(--space-3);
   font-size: 14px;
   text-align: center;
-  background: var(--bg-inset);
-  border: 1px solid var(--line);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
 }
 
@@ -461,6 +461,10 @@ onMounted(async () => {
   margin-top: 0;
   font-size: 14px;
   color: var(--ok);
+}
+
+.sheet__note--bold {
+  font-weight: 700;
 }
 
 .sheet__note--warn {

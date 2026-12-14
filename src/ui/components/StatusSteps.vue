@@ -78,6 +78,16 @@ const current = computed(() => STEPS.findIndex((s) => s.key === props.status))
   border-color: var(--accent);
 }
 
+.steps__item--now .steps__dot {
+  /* 現在地は一回り大きくし、外側に輪を付ける */
+  width: 16px;
+  height: 16px;
+  margin-top: -2px;
+  box-shadow:
+    0 0 0 3px var(--bg-raised),
+    0 0 0 5px var(--accent);
+}
+
 .steps__item--now {
   color: var(--text);
   font-weight: 700;

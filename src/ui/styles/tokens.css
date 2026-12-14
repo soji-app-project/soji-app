@@ -1,5 +1,41 @@
 /* 色・文字・余白の値はここだけで決める（各コンポーネントに直接の色コードを書かない） */
+/* 色の使い方の決まりは docs/COLOR.md。色を足す・変えるときは、先にそちらの表を直す */
 :root {
+  /* 地: 白 */
+  --bg: #ffffff;
+  --bg-raised: #ffffff;
+
+  /* 区分け: 灰色（面と線） */
+  --bg-inset: #e7e6e6;
+  --line: #c9ccd1;
+  --line-strong: #8c95a3;
+  /* 背景の方眼（面の灰色より薄くして、文字のじゃまをしない） */
+  --grid: #f1f1f2;
+
+  /* 文字: 紺（本文と補足） */
+  --text: #333f50;
+  --text-dim: #44546a;
+
+  /* 主役: 濃い紺（見出しの印・押せるもの・金額・進んだ状態）。塗りに使うときの文字は白 */
+  --accent: #002060;
+  --accent-ink: #ffffff;
+  --reward: var(--accent);
+  --ok: var(--accent);
+  --focus: var(--accent);
+
+  /* 強調（ハイライト）: 赤。1 画面で最も注意してほしい箇所だけ */
+  --highlight: #c00000;
+  --warn: var(--highlight);
+  --attention-bg: var(--bg);
+  --attention-line: var(--highlight);
+
+  /* 重ねる幕と影（色みを持たせない） */
+  --scrim: rgb(0 0 0 / 0.6);
+  --scrim-soft: rgb(0 0 0 / 0.35);
+  --shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+
+  color-scheme: light;
+
   --font-body: 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
   --font-hud: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, monospace;
 
@@ -15,43 +51,12 @@
   --tap-min: 48px;
 }
 
-/* ワーカー側: コックピット風の暗い配色 */
+/* ワーカー側: 形（斜めの角・照準の印・英字の小見出し）でコックピットらしさを出す。色は共通 */
 .theme-cockpit {
-  --bg: #060a13;
-  --bg-raised: #0d1524;
-  --bg-inset: #0a101c;
-  --line: #1e3048;
-  --line-strong: #2f4f73;
-  --text: #e8f1fb;
-  --text-dim: #9db2c9;
-  --accent: #38e1ff;
-  --accent-ink: #04222b;
-  --reward: #ffc247;
-  --ok: #5df2a4;
-  --warn: #ff7a66;
-  --attention-bg: #2a2110;
-  --attention-line: #ffc247;
-  --focus: #ffffff;
-  color-scheme: dark;
+  font-size: 16px;
 }
 
-/* 企業側: 明るい背景に濃い文字、大きめの文字 */
+/* 企業側: 色は共通で、文字を大きくする */
 .theme-site {
-  --bg: #ffffff;
-  --bg-raised: #f4f6f8;
-  --bg-inset: #e9edf1;
-  --line: #b6c0ca;
-  --line-strong: #5a6875;
-  --text: #111a22;
-  --text-dim: #3d4a56;
-  --accent: #0a4f8f;
-  --accent-ink: #ffffff;
-  --reward: #111a22;
-  --ok: #0b6b3a;
-  --warn: #a3200d;
-  --attention-bg: #fff3cc;
-  --attention-line: #8a5a00;
-  --focus: #0a4f8f;
-  color-scheme: light;
   font-size: 20px;
 }

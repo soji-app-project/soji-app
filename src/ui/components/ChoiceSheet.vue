@@ -27,7 +27,7 @@ defineEmits<{ close: [] }>()
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgb(0 0 0 / 0.7);
+  background: var(--scrim);
 }
 
 .sheet__body {

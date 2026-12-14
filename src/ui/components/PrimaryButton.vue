@@ -41,7 +41,7 @@ withDefaults(
 
 .primary:disabled {
   color: var(--text-dim);
-  background: var(--line);
+  background: var(--bg-inset);
   cursor: not-allowed;
 }
 
