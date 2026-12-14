@@ -10,7 +10,7 @@ import RankBadge from '../components/RankBadge.vue'
 import RankScale from '../components/RankScale.vue'
 import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
-import { directionsUrl, formatDay, formatTime, formatTimeRange, formatYen } from '../lib/format'
+import { placeUrl, formatDay, formatTime, formatTimeRange, formatYen } from '../lib/format'
 import { messageFor } from '../lib/messages'
 
 const props = defineProps<{ id: string }>()
@@ -125,6 +125,9 @@ onMounted(() => void detail.run())
         <dt>場所</dt>
         <dd>
           {{ mission.area }}（{{ mission.nearestStation }}駅 徒歩 {{ mission.walkMinutes }} 分）
+          <a class="facts__map" :href="placeUrl(mission)" target="_blank" rel="noopener">
+            Google マップで場所を見る
+          </a>
         </dd>
       </div>
       <div class="facts__row">
@@ -135,14 +138,6 @@ onMounted(() => void detail.run())
         <dt>ランク</dt>
         <dd class="rankrow">
           <RankScale :own="detail.data.value.workerRank" :required="mission.requiredRank" />
-        </dd>
-      </div>
-      <div class="facts__row">
-        <dt>道順</dt>
-        <dd>
-          <a class="facts__map" :href="directionsUrl(mission)" target="_blank" rel="noopener">
-            Google マップで道順を見る
-          </a>
         </dd>
       </div>
       <div class="facts__row facts__row--block">
@@ -246,7 +241,8 @@ onMounted(() => void detail.run())
 }
 
 .facts__map {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   min-height: var(--tap-min);
   color: var(--accent);

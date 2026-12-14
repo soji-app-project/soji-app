@@ -50,9 +50,9 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
   await page.getByRole('link', { name: /客室清掃 12 室/ }).click()
   await expect(page.getByRole('heading', { name: 'ミッション詳細' })).toBeVisible()
   await expect(page.getByRole('button', { name: /出撃する/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Google マップで道順を見る' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Google マップで場所を見る' })).toHaveAttribute(
     'href',
-    /google\.com\/maps\/dir\/\?api=1&destination=35\.6909,139\.7046/,
+    /google\.com\/maps\/search\/\?api=1&query=35\.6909,139\.7046/,
   )
   await shot(page, '03-mission-detail')
 

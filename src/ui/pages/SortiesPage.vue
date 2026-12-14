@@ -17,7 +17,7 @@ import WorkGauge from '../components/WorkGauge.vue'
 import { useAsync } from '../composables/use-async'
 import { useNow } from '../composables/use-now'
 import {
-  directionsUrl,
+  placeUrl,
   extractCheckinCode,
   formatCountdown,
   formatDay,
@@ -224,13 +224,8 @@ onMounted(async () => {
               到着して QR を読み取る
             </PrimaryButton>
             <div class="sortie__links">
-              <a
-                class="sortie__link"
-                :href="directionsUrl(item.mission)"
-                target="_blank"
-                rel="noopener"
-              >
-                現場までの道順
+              <a class="sortie__link" :href="placeUrl(item.mission)" target="_blank" rel="noopener">
+                現場の場所を地図で見る
               </a>
               <button
                 v-if="item.cancelKindNow"

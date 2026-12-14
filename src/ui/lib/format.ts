@@ -58,7 +58,7 @@ export function extractCheckinCode(scanned: string): string {
   return text.toUpperCase()
 }
 
-// 現在地から現場までの道順を Google マップで開く URL（API キーは要らない）
-export function directionsUrl(point: { lat: number; lng: number }): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${point.lat},${point.lng}`
+// 現場の場所を Google マップで開く URL（API キーは要らない。道順は地図アプリの側で調べてもらう）
+export function placeUrl(point: { lat: number; lng: number }): string {
+  return `https://www.google.com/maps/search/?api=1&query=${point.lat},${point.lng}`
 }

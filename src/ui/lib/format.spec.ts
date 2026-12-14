@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  directionsUrl,
+  placeUrl,
   extractCheckinCode,
   formatCountdown,
   formatDuration,
@@ -64,10 +64,10 @@ describe('formatYen', () => {
   })
 })
 
-describe('directionsUrl', () => {
-  it('正常系: 目的地の緯度と経度を入れた Google マップの道順の URL を返すこと', () => {
-    expect(directionsUrl({ lat: 35.6909, lng: 139.7046 })).toBe(
-      'https://www.google.com/maps/dir/?api=1&destination=35.6909,139.7046',
+describe('placeUrl', () => {
+  it('正常系: 現場の緯度と経度を入れた Google マップの場所の URL を返すこと', () => {
+    expect(placeUrl({ lat: 35.6909, lng: 139.7046 })).toBe(
+      'https://www.google.com/maps/search/?api=1&query=35.6909,139.7046',
     )
   })
 })
