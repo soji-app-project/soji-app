@@ -1,11 +1,20 @@
 <script setup lang="ts">
-// ランクの目盛り（六角形の印。自分のランクは水色の輪）。自分のランクと必要なランクを同じ目盛りの上に並べて、届いているかを見せる
+// ランクの目盛り（六角形の印）。届いている所までを紺で塗り、必要なランクを水色の輪で囲んで、届いているかを見せる
+// 必要なランクを渡さないとき（プロフィール）は、自分のランクを水色の輪で囲む
 import { computed } from 'vue'
 import { RANKS } from '@/domain/rank'
 
 const props = defineProps<{ own: string; required?: string }>()
 
 const ownIndex = computed(() => RANKS.findIndex((r) => r === props.own))
+// 水色の輪で囲むランク
+const ringed = computed(() => props.required ?? props.own)
+
+function nodeClass(rank: string, index: number): string {
+  const reached = index <= ownIndex.value
+  if (rank === ringed.value) return reached ? 'hex--now' : 'scale__node--target'
+  return reached ? 'hex--on' : ''
+}
 const summary = computed(() =>
   props.required
     ? `必要なランクは ${props.required}、あなたのランクは ${props.own}`
@@ -24,11 +33,7 @@ const summary = computed(() =>
     >
       <span v-if="required" class="scale__mark">{{ rank === required ? '必要' : '' }}</span>
       <span class="scale__slot">
-        <span
-          class="scale__node hex"
-          :class="rank === own ? 'hex--now' : index <= ownIndex ? 'hex--on' : ''"
-          >{{ rank }}</span
-        >
+        <span class="scale__node hex" :class="nodeClass(rank, index)">{{ rank }}</span>
       </span>
       <span class="scale__mark scale__mark--own">{{ rank === own ? 'あなた' : '' }}</span>
     </li>
@@ -105,7 +110,16 @@ const summary = computed(() =>
   color: var(--accent-ink);
 }
 
-.scale__node.hex--now {
+/* まだ届いていない必要なランク。輪だけ水色で、中は白いまま */
+.scale__node--target {
+  --hex-color: var(--signal);
+  --hex-w: 3px;
+
+  color: var(--text);
+}
+
+.scale__node.hex--now,
+.scale__node--target {
   height: 40px;
   font-size: 16px;
 }
