@@ -1,0 +1,235 @@
+<script setup lang="ts">
+import jsQR from 'jsqr'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { extractCheckinCode } from '../lib/format'
+import PrimaryButton from './PrimaryButton.vue'
+
+const props = defineProps<{ busy?: boolean; error?: string | null }>()
+const emit = defineEmits<{ code: [code: string]; close: [] }>()
+
+const video = ref<HTMLVideoElement | null>(null)
+const cameraState = ref<'starting' | 'on' | 'unavailable'>('starting')
+const manual = ref('')
+let stream: MediaStream | null = null
+let timer: ReturnType<typeof setInterval> | undefined
+const canvas = document.createElement('canvas')
+let lastCode = ''
+let lastAt = 0
+
+function scanFrame(): void {
+  const el = video.value
+  if (props.busy || !el || el.readyState < 2 || el.videoWidth === 0) return
+  // 読み取りを軽くするため幅 480px に縮めてから解析する
+  const scale = Math.min(1, 480 / el.videoWidth)
+  canvas.width = Math.round(el.videoWidth * scale)
+  canvas.height = Math.round(el.videoHeight * scale)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return
+  ctx.drawImage(el, 0, 0, canvas.width, canvas.height)
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const found = jsQR(image.data, image.width, image.height)
+  const code = found?.data ? extractCheckinCode(found.data) : ''
+  if (code === '') return
+  // 失敗しても読み取りは続ける。同じコードは 3 秒あけてから送り直す
+  const now = Date.now()
+  if (code === lastCode && now - lastAt < 3000) return
+  lastCode = code
+  lastAt = now
+  emit('code', code)
+}
+
+function stop(): void {
+  clearInterval(timer)
+  stream?.getTracks().forEach((t) => t.stop())
+  stream = null
+}
+
+onMounted(async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' },
+      audio: false,
+    })
+    if (!video.value) return stop()
+    video.value.srcObject = stream
+    await video.value.play()
+    cameraState.value = 'on'
+    timer = setInterval(scanFrame, 250)
+  } catch {
+    cameraState.value = 'unavailable'
+  }
+})
+
+onBeforeUnmount(stop)
+
+function submitManual(): void {
+  const code = extractCheckinCode(manual.value)
+  if (code) emit('code', code)
+}
+</script>
+
+<template>
+  <div class="scan" role="dialog" aria-modal="true" aria-labelledby="scan-title">
+    <div class="scan__body">
+      <div class="scan__head">
+        <div>
+          <p class="hud scan__code">Arrival check</p>
+          <h2 id="scan-title" class="scan__title">現場の QR を読み取る</h2>
+        </div>
+        <button type="button" class="scan__close" @click="emit('close')">閉じる</button>
+      </div>
+
+      <p v-if="cameraState === 'unavailable'" class="scan__fallback">
+        カメラを使えません。QR の下に書かれたコードを入力してください
+      </p>
+      <div v-else class="scan__view">
+        <video ref="video" class="scan__video" playsinline muted />
+        <div v-if="cameraState === 'on'" class="scan__frame" aria-hidden="true" />
+        <p v-else class="scan__msg">カメラを起動しています</p>
+      </div>
+
+      <form class="scan__manual" @submit.prevent="submitManual">
+        <label class="scan__label" for="scan-code">コードを手で入力する</label>
+        <input
+          id="scan-code"
+          v-model="manual"
+          class="scan__input hud"
+          autocomplete="off"
+          autocapitalize="characters"
+          inputmode="text"
+          maxlength="64"
+          placeholder="A1B2C3"
+        />
+        <p v-if="error" class="scan__error" role="alert">{{ error }}</p>
+        <PrimaryButton type="submit" :busy="busy" :disabled="manual.trim() === ''">
+          到着を記録する
+        </PrimaryButton>
+      </form>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.scan {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(0 0 0 / 0.7);
+}
+
+.scan__body {
+  width: 100%;
+  max-width: 560px;
+  max-height: 100dvh;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+  background: var(--bg-raised);
+  border-top: 2px solid var(--accent);
+}
+
+.scan__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.scan__code {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.scan__title {
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.scan__close {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  font-size: 14px;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.scan__view {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  margin-top: var(--space-4);
+  overflow: hidden;
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+}
+
+.scan__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scan__frame {
+  position: relative;
+  width: 56%;
+  aspect-ratio: 1;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35);
+}
+
+.scan__msg {
+  position: relative;
+  padding: var(--space-4);
+  font-size: 14px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.scan__fallback {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.scan__manual {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.scan__label {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.scan__input {
+  height: 56px;
+  padding: 0 var(--space-4);
+  font-size: 22px;
+  color: var(--text);
+  background: var(--bg-inset);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.scan__input::placeholder {
+  color: var(--line-strong);
+}
+
+.scan__error {
+  font-size: 14px;
+  color: var(--warn);
+}
+</style>

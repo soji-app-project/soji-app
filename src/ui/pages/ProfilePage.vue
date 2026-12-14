@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { onMounted } from 'vue'
+import { api } from '../api/client'
+import HudPanel from '../components/HudPanel.vue'
+import PageHeader from '../components/PageHeader.vue'
+import RankBadge from '../components/RankBadge.vue'
+import StateBlock from '../components/StateBlock.vue'
+import { useAsync } from '../composables/use-async'
+import { formatYen } from '../lib/format'
+
+const me = useAsync(() => api.me())
+onMounted(() => void me.run())
+</script>
+
+<template>
+  <PageHeader code="Digital ID" title="プロフィール" />
+
+  <StateBlock
+    :loading="me.loading.value && !me.data.value"
+    :error="me.data.value ? null : me.error.value"
+    @retry="me.run()"
+  />
+
+  <template v-if="me.data.value">
+    <HudPanel tone="accent">
+      <div class="id">
+        <RankBadge :rank="me.data.value.rank" size="lg" />
+        <div class="id__text">
+          <p class="hud id__label">Pilot</p>
+          <p class="id__name">{{ me.data.value.name }}</p>
+          <p class="hud id__no">ID {{ me.data.value.id.slice(0, 8) }}</p>
+        </div>
+      </div>
+    </HudPanel>
+
+    <dl class="stats">
+      <HudPanel>
+        <dt class="stats__label">完了したミッション</dt>
+        <dd class="stats__value">
+          {{ me.data.value.completedCount }}<span class="stats__unit">件</span>
+        </dd>
+      </HudPanel>
+      <HudPanel>
+        <dt class="stats__label">確定した報酬</dt>
+        <dd class="stats__value stats__value--reward">
+          {{ formatYen(me.data.value.confirmedRewardYen) }}
+        </dd>
+      </HudPanel>
+    </dl>
+
+    <p class="note">
+      いまはお試し用のアカウントです。この端末のブラウザでだけ記録が引き継がれます。
+    </p>
+  </template>
+</template>
+
+<style scoped>
+.id {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.id__text {
+  min-width: 0;
+}
+
+.id__label {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.id__name {
+  font-size: 20px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.id__no {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.stats__label {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.stats__value {
+  font-family: var(--font-hud);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.stats__value--reward {
+  color: var(--reward);
+}
+
+.stats__unit {
+  margin-left: 4px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.note {
+  margin-top: var(--space-4);
+  font-size: 13px;
+  color: var(--text-dim);
+}
+</style>

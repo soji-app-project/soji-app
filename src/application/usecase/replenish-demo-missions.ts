@@ -1,0 +1,134 @@
+import type { Mission } from '@/domain/mission'
+import type { MissionRepository } from '@/domain/repositories'
+import type { Clock, IdGenerator } from '../ports'
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const SLOT_MS = 20 * MINUTE
+
+type Template = Omit<Mission, 'id' | 'startsAt' | 'endsAt' | 'checkinCode'> & {
+  startsInMs: number
+  durationMs: number
+}
+
+const TEMPLATES: Template[] = [
+  {
+    companyName: 'ホテル ルミエール新宿',
+    siteName: '本館 8F',
+    title: '客室清掃 12 室（ベッドメイク込み）',
+    description: 'チェックアウト後の客室清掃です。リネン交換、水回り、掃除機がけまでを担当します。',
+    area: '新宿',
+    nearestStation: '新宿三丁目',
+    walkMinutes: 4,
+    rewardYen: 7800,
+    requiredRank: 'B',
+    capacity: 3,
+    startsInMs: SLOT_MS,
+    durationMs: 4 * HOUR,
+  },
+  {
+    companyName: 'クリーンワークス渋谷',
+    siteName: 'オフィスビル 3〜5F',
+    title: 'オフィス定期清掃（床・ゴミ回収）',
+    description: '終業後のオフィスフロア清掃です。ゴミ回収、床のモップがけ、給湯室の拭き上げ。',
+    area: '渋谷',
+    nearestStation: '渋谷',
+    walkMinutes: 7,
+    rewardYen: 5200,
+    requiredRank: 'C',
+    capacity: 2,
+    startsInMs: 5 * HOUR,
+    durationMs: 3 * HOUR,
+  },
+  {
+    companyName: 'ステイ浅草リバーサイド',
+    siteName: '民泊 3 部屋',
+    title: '民泊のターンオーバー清掃',
+    description:
+      '次のゲストの到着までに 3 部屋を仕上げます。写真つきの手順書を現場で確認できます。',
+    area: '浅草',
+    nearestStation: '浅草',
+    walkMinutes: 9,
+    rewardYen: 6400,
+    requiredRank: 'C',
+    capacity: 1,
+    startsInMs: 22 * HOUR,
+    durationMs: 3 * HOUR,
+  },
+  {
+    companyName: 'グランドベイ品川',
+    siteName: '大浴場・サウナ',
+    title: '大浴場の深夜清掃（高圧洗浄あり）',
+    description: '営業終了後の浴場清掃です。高圧洗浄機と薬剤を扱うため経験者向けの案件です。',
+    area: '品川',
+    nearestStation: '品川',
+    walkMinutes: 6,
+    rewardYen: 12500,
+    requiredRank: 'A',
+    capacity: 2,
+    startsInMs: 28 * HOUR,
+    durationMs: 5 * HOUR,
+  },
+  {
+    companyName: '池袋メディカルモール',
+    siteName: 'クリニック共用部',
+    title: '共用部の日常清掃とトイレ清掃',
+    description: '待合と廊下、トイレの清掃です。消毒の手順が決まっています。',
+    area: '池袋',
+    nearestStation: '池袋',
+    walkMinutes: 3,
+    rewardYen: 4800,
+    requiredRank: 'C',
+    capacity: 2,
+    startsInMs: 46 * HOUR,
+    durationMs: 2 * HOUR,
+  },
+  {
+    companyName: 'ホテル ルミエール新宿',
+    siteName: 'スイートフロア',
+    title: 'スイートルーム特別清掃（検品あり）',
+    description: '最上位ランク向けです。仕上げ検品まで 1 人で担当します。',
+    area: '新宿',
+    nearestStation: '新宿三丁目',
+    walkMinutes: 4,
+    rewardYen: 18000,
+    requiredRank: 'S',
+    capacity: 1,
+    startsInMs: 50 * HOUR,
+    durationMs: 5 * HOUR,
+  },
+]
+
+// デモ用: 応募できる案件が少なくなったら、今の時刻を基準に新しい案件を足す
+export class ReplenishDemoMissions {
+  constructor(
+    private readonly missions: MissionRepository,
+    private readonly clock: Clock,
+    private readonly ids: IdGenerator,
+  ) {}
+
+  async execute(): Promise<number> {
+    const now = this.clock.now()
+    const upcoming = (await this.missions.listNotEnded(now)).filter((m) => m.startsAt > now)
+    // 1 時間以内に始まる案件を常に 1 件は置く（到着確認をすぐ試せるようにするため）
+    const hasSoon = upcoming.some((m) => m.startsAt - now <= HOUR)
+    if (hasSoon) return 0
+    // 1 件も無ければ全部、そうでなければすぐ始まる 1 件だけを足す
+    const templates = upcoming.length === 0 ? TEMPLATES : TEMPLATES.slice(0, 1)
+    // 同時に来たリクエストが同じ案件を二重に作らないよう、ID は時刻の区切りから決める
+    // （区切りは「すぐ始まる案件」の開始までの時間と同じ長さなので、開始後は次の区切りの ID になる）
+    const slot = Math.floor(now / SLOT_MS)
+    const created = templates.map(({ startsInMs, durationMs, ...rest }, index): Mission => {
+      return {
+        ...rest,
+        id: `demo-${slot}-${index}`,
+        startsAt: now + startsInMs,
+        endsAt: now + startsInMs + durationMs,
+        // 到着確認コードは推測できない値にする
+        checkinCode: this.ids.next().replace(/-/g, '').slice(0, 6).toUpperCase(),
+      }
+    })
+    await this.missions.addMissing(created)
+    return created.length
+  }
+}

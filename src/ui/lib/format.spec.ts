@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { extractCheckinCode, formatCountdown, formatUntil, formatYen } from './format'
+
+const MINUTE = 60_000
+
+describe('extractCheckinCode', () => {
+  it('正常系: c パラメータつきの URL を渡した場合、コードを大文字で返すこと', () => {
+    expect(extractCheckinCode('https://soji.example/sorties?c=abc123')).toBe('ABC123')
+  })
+
+  it('正常系: コードそのものを渡した場合、前後の空白を除いて大文字で返すこと', () => {
+    expect(extractCheckinCode('  abc123 ')).toBe('ABC123')
+  })
+
+  it('異常系: c パラメータの無い URL（SOJI の QR でないもの）を渡した場合、空文字を返すこと', () => {
+    expect(extractCheckinCode('https://example.com/x')).toBe('')
+  })
+
+  it('境界値: 空白だけを渡した場合、空文字を返すこと', () => {
+    expect(extractCheckinCode('   ')).toBe('')
+  })
+})
+
+describe('formatUntil', () => {
+  it('境界値: 開始まで 1 秒でも残っていれば、開始済みでなく「あと 1 分」と表すこと', () => {
+    expect(formatUntil(1000, 0)).toBe('あと 1 分')
+  })
+
+  it('境界値: 59 分後は分で、60 分後は時間で表すこと', () => {
+    expect(formatUntil(59 * MINUTE, 0)).toBe('あと 59 分')
+    expect(formatUntil(60 * MINUTE, 0)).toBe('あと 1 時間')
+  })
+
+  it('境界値: 23 時間後は時間で、24 時間後は日で表すこと', () => {
+    expect(formatUntil(23 * 60 * MINUTE, 0)).toBe('あと 23 時間')
+    expect(formatUntil(24 * 60 * MINUTE, 0)).toBe('あと 1 日')
+  })
+
+  it('境界値: 開始時刻を過ぎている場合、開始済みと表すこと', () => {
+    expect(formatUntil(0, 1)).toBe('開始済み')
+  })
+})
+
+describe('formatCountdown', () => {
+  it('正常系: 残り 14 分 5 秒を 14:05 と表すこと', () => {
+    expect(formatCountdown(14 * MINUTE + 5000)).toBe('14:05')
+  })
+
+  it('境界値: 残りが負の場合、00:00 と表すこと', () => {
+    expect(formatCountdown(-1)).toBe('00:00')
+  })
+})
+
+describe('formatYen', () => {
+  it('正常系: 3 桁ごとに区切り、円記号を付けること', () => {
+    expect(formatYen(12500)).toBe('¥12,500')
+  })
+})

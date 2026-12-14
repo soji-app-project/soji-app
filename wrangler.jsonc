@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "soji-app",
+  "main": "./src/server/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "soji-db",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "vars": {
+    // デモ用の案件を自動で補充する（本番運用を始めるときに false にする）
+    "DEMO_MODE": "true",
+  },
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+}

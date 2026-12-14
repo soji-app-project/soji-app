@@ -1,0 +1,51 @@
+const yen = new Intl.NumberFormat('ja-JP')
+const dayFormat = new Intl.DateTimeFormat('ja-JP', {
+  month: 'numeric',
+  day: 'numeric',
+  weekday: 'short',
+  timeZone: 'Asia/Tokyo',
+})
+const timeFormat = new Intl.DateTimeFormat('ja-JP', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: 'Asia/Tokyo',
+})
+
+export const formatYen = (value: number): string => `¥${yen.format(value)}`
+export const formatDay = (at: number): string => dayFormat.format(at)
+export const formatTime = (at: number): string => timeFormat.format(at)
+export const formatTimeRange = (startsAt: number, endsAt: number): string =>
+  `${formatTime(startsAt)}–${formatTime(endsAt)}`
+
+// 開始までの残り時間を短い言葉にする
+export function formatUntil(at: number, now: number): string {
+  const minutes = Math.ceil((at - now) / 60_000)
+  if (minutes <= 0) return '開始済み'
+  if (minutes < 60) return `あと ${minutes} 分`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `あと ${hours} 時間`
+  return `あと ${Math.floor(hours / 24)} 日`
+}
+
+// 残り時間を mm:ss にする
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  const m = String(Math.floor(total / 60)).padStart(2, '0')
+  const s = String(total % 60).padStart(2, '0')
+  return `${m}:${s}`
+}
+
+// QR の中身（URL またはコードそのもの）から到着確認コードを取り出す（取り出せなければ空文字）
+export function extractCheckinCode(scanned: string): string {
+  const text = scanned.trim()
+  if (/^https?:\/\//i.test(text)) {
+    // URL のときは c の値だけを採る（SOJI の QR でなければ空を返す）
+    try {
+      return (new URL(text).searchParams.get('c') ?? '').trim().toUpperCase()
+    } catch {
+      return ''
+    }
+  }
+  return text.toUpperCase()
+}

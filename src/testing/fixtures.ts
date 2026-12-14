@@ -1,0 +1,46 @@
+import type { Assignment } from '@/domain/assignment'
+import type { Mission } from '@/domain/mission'
+import type { Worker } from '@/domain/worker'
+
+// テストの基準時刻（2026-12-14 12:00 JST）
+export const NOW = Date.UTC(2026, 11, 14, 3, 0, 0)
+export const MINUTE = 60_000
+export const HOUR = 60 * MINUTE
+
+export function buildMission(overrides: Partial<Mission> = {}): Mission {
+  return {
+    id: 'mission-1',
+    companyName: 'テストホテル',
+    siteName: '本館',
+    title: '客室清掃',
+    description: '客室の清掃',
+    area: '新宿',
+    nearestStation: '新宿',
+    walkMinutes: 5,
+    rewardYen: 6000,
+    requiredRank: 'B',
+    startsAt: NOW + 2 * HOUR,
+    endsAt: NOW + 5 * HOUR,
+    capacity: 2,
+    checkinCode: 'ABC123',
+    ...overrides,
+  }
+}
+
+export function buildWorker(overrides: Partial<Worker> = {}): Worker {
+  return { id: 'worker-1', name: 'テスト太郎', rank: 'B', createdAt: NOW - HOUR, ...overrides }
+}
+
+export function buildAssignment(overrides: Partial<Assignment> = {}): Assignment {
+  return {
+    id: 'assignment-1',
+    missionId: 'mission-1',
+    workerId: 'worker-1',
+    status: 'applied',
+    appliedAt: NOW - HOUR,
+    checkedInAt: null,
+    checkedOutAt: null,
+    approvedAt: null,
+    ...overrides,
+  }
+}

@@ -1,0 +1,291 @@
+import { env } from 'cloudflare:test'
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  assignmentListSchema,
+  assignmentResultSchema,
+  missionDetailSchema,
+  missionListSchema,
+  workerSchema,
+} from '@/contract/api'
+import { D1MissionRepository } from '@/gateway/mission-repository'
+import { createDb } from '@/infra/db/client'
+import { buildMission } from '@/testing/fixtures'
+import { createApp } from './app'
+
+const HOUR = 60 * 60_000
+
+// 1 人の訪問者として Cookie を引き継ぎながら API を呼ぶ
+function createVisitor() {
+  const app = createApp()
+  let cookie = ''
+  return async (path: string, init?: RequestInit): Promise<Response> => {
+    const headers = new Headers(init?.headers)
+    if (cookie) headers.set('cookie', cookie)
+    const response = await app.fetch(
+      new Request(`https://soji.test/api${path}`, { ...init, headers }),
+      env,
+    )
+    const setCookie = response.headers.get('set-cookie')
+    if (setCookie) cookie = setCookie.split(';')[0] ?? ''
+    return response
+  }
+}
+
+const postJson = (body: unknown = {}): RequestInit => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+describe('API', () => {
+  beforeEach(async () => {
+    // テストどうしで DB を共有するので、毎回からにしてから案件を入れる
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM assignments'),
+      env.DB.prepare('DELETE FROM workers'),
+      env.DB.prepare('DELETE FROM missions'),
+    ])
+    const now = Date.now()
+    await new D1MissionRepository(createDb(env.DB)).addMissing([
+      buildMission({
+        id: 'soon',
+        startsAt: now + 10 * 60_000,
+        endsAt: now + 3 * HOUR,
+        capacity: 1,
+      }),
+      buildMission({
+        id: 'rank-a',
+        requiredRank: 'A',
+        startsAt: now + 5 * HOUR,
+        endsAt: now + 8 * HOUR,
+      }),
+    ])
+  })
+
+  it('正常系: 初めての訪問者に、ランク B のお試しワーカーと Cookie を発行すること', async () => {
+    const visit = createVisitor()
+
+    const first = workerSchema.parse(await (await visit('/me')).json())
+    const second = workerSchema.parse(await (await visit('/me')).json())
+
+    expect(first.rank).toBe('B')
+    expect(second.id).toBe(first.id)
+  })
+
+  it('正常系: 案件の一覧を開始の早い順に返すこと', async () => {
+    const response = await createVisitor()('/missions')
+
+    expect(missionListSchema.parse(await response.json()).missions.map((m) => m.id)).toEqual([
+      'soon',
+      'rank-a',
+    ])
+  })
+
+  it('異常系: ワーカー向けのどの応答にも到着確認コードを含めないこと', async () => {
+    const visit = createVisitor()
+    const applied = await visit('/missions/soon/apply', postJson())
+    const appliedText = await applied.text()
+    const { assignment } = assignmentResultSchema.parse(JSON.parse(appliedText))
+    const texts = [
+      appliedText,
+      await (await visit('/me')).text(),
+      await (await visit('/missions')).text(),
+      await (await visit('/missions/soon')).text(),
+      await (await visit('/assignments')).text(),
+      await (
+        await visit(`/assignments/${assignment.id}/check-in`, postJson({ code: 'NOPE' }))
+      ).text(),
+      await (await visit('/site/missions')).text(),
+    ]
+
+    for (const text of texts) {
+      expect(text).not.toContain('ABC123')
+      expect(text).not.toContain('checkinCode')
+    }
+  })
+
+  it('正常系: 合言葉をヘッダに付けた場合だけ、企業向けの一覧が到着確認コードつきで返ること', async () => {
+    const withKey = await createVisitor()('/site/missions', {
+      headers: { 'x-site-key': 'test-site-key' },
+    })
+    const wrongKey = await createVisitor()('/site/missions', { headers: { 'x-site-key': 'x' } })
+
+    expect(withKey.status).toBe(200)
+    expect(await withKey.text()).toContain('ABC123')
+    expect(wrongKey.status).toBe(404)
+  })
+
+  it('異常系: 合言葉が未設定の本番では、企業向けの一覧を 404 にすること', async () => {
+    const app = createApp()
+    const response = await app.fetch(new Request('https://soji.example/api/site/missions'), {
+      ...env,
+      SITE_KEY: undefined,
+    })
+
+    expect(response.status).toBe(404)
+  })
+
+  it('異常系: 定員 1 の案件に 2 人が同時に応募した場合、1 人だけが通り DB の応募も 1 件であること', async () => {
+    const results = await Promise.all([
+      createVisitor()('/missions/soon/apply', postJson()),
+      createVisitor()('/missions/soon/apply', postJson()),
+    ])
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409])
+    const row = await env.DB.prepare('SELECT count(*) AS n FROM assignments').first<{ n: number }>()
+    expect(row?.n).toBe(1)
+  })
+
+  it('異常系: 同じ人が同時に 2 回応募した場合、500 にならず 1 回だけ通ること', async () => {
+    const visit = createVisitor()
+    await visit('/me')
+
+    const results = await Promise.all([
+      visit('/missions/soon/apply', postJson()),
+      visit('/missions/soon/apply', postJson()),
+    ])
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409])
+  })
+
+  it('異常系: 到着前に退勤を呼んだ場合、409 と INVALID_STATUS を返すこと', async () => {
+    const visit = createVisitor()
+    const applied = await visit('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+
+    const response = await visit(`/assignments/${assignment.id}/check-out`, postJson())
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'INVALID_STATUS' })
+  })
+
+  it('異常系: 他の訪問者の応募を退勤にしようとした場合、404 を返すこと', async () => {
+    const owner = createVisitor()
+    const applied = await owner('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+
+    const response = await createVisitor()(`/assignments/${assignment.id}/check-out`, postJson())
+
+    expect(response.status).toBe(404)
+  })
+
+  it('正常系: 退勤から 15 分たった応募は、一覧を読むと確定になり DB にも保存されること', async () => {
+    const visit = createVisitor()
+    const applied = await visit('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+    const longAgo = Date.now() - 16 * 60_000
+    await env.DB.prepare(
+      "UPDATE assignments SET status = 'completed', checked_in_at = ?, checked_out_at = ? WHERE id = ?",
+    )
+      .bind(longAgo, longAgo, assignment.id)
+      .run()
+
+    const list = assignmentListSchema.parse(await (await visit('/assignments')).json())
+    const me = workerSchema.parse(await (await visit('/me')).json())
+
+    expect(list.assignments[0]?.assignment.status).toBe('approved')
+    expect(me).toMatchObject({ completedCount: 1, confirmedRewardYen: 6000 })
+    const row = await env.DB.prepare('SELECT status FROM assignments WHERE id = ?')
+      .bind(assignment.id)
+      .first<{ status: string }>()
+    expect(row?.status).toBe('approved')
+  })
+
+  it('異常系: 存在しないパスや企業向けのパスを呼んでも、お試しワーカーを作らないこと', async () => {
+    await createVisitor()('/no-such')
+    await createVisitor()('/site/missions')
+
+    const row = await env.DB.prepare('SELECT count(*) AS n FROM workers').first<{ n: number }>()
+    expect(row?.n).toBe(0)
+  })
+
+  it('正常系: onlyApplicable=true の場合、ランクが足りない案件を除くこと', async () => {
+    const response = await createVisitor()('/missions?onlyApplicable=true')
+    expect(missionListSchema.parse(await response.json()).missions.map((m) => m.id)).toEqual([
+      'soon',
+    ])
+  })
+
+  it('異常系: 報酬の下限に数字でない値を渡した場合、400 と BAD_REQUEST を返すこと', async () => {
+    const response = await createVisitor()('/missions?minRewardYen=abc')
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'BAD_REQUEST' })
+  })
+
+  it('正常系: 応募→到着→退勤の順に呼んだ場合、状態が順に進み一覧に反映されること', async () => {
+    const visit = createVisitor()
+
+    const applied = await visit('/missions/soon/apply', postJson())
+    expect(applied.status).toBe(201)
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+
+    const detail = missionDetailSchema.parse(await (await visit('/missions/soon')).json())
+    expect(detail.blockedBy).toBe('ALREADY_APPLIED')
+    expect(detail.mission.appliedCount).toBe(1)
+
+    const arrived = await visit(
+      `/assignments/${assignment.id}/check-in`,
+      postJson({ code: 'ABC123' }),
+    )
+    expect(assignmentResultSchema.parse(await arrived.json()).assignment.status).toBe('working')
+
+    const left = await visit(`/assignments/${assignment.id}/check-out`, postJson())
+    const done = assignmentResultSchema.parse(await left.json()).assignment
+    expect(done.status).toBe('completed')
+    expect(done.autoApprovalDueAt).toBe((done.checkedOutAt ?? 0) + 15 * 60_000)
+
+    const list = assignmentListSchema.parse(await (await visit('/assignments')).json())
+    expect(list.assignments.map((a) => a.assignment.status)).toEqual(['completed'])
+  })
+
+  it('異常系: 定員 1 の案件に 2 人目が応募した場合、409 と FULL を返すこと', async () => {
+    await createVisitor()('/missions/soon/apply', postJson())
+
+    const second = await createVisitor()('/missions/soon/apply', postJson())
+
+    expect(second.status).toBe(409)
+    expect(await second.json()).toEqual({ error: 'FULL' })
+  })
+
+  it('異常系: ランクが足りない案件に応募した場合、409 と RANK_TOO_LOW を返すこと', async () => {
+    const response = await createVisitor()('/missions/rank-a/apply', postJson())
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'RANK_TOO_LOW' })
+  })
+
+  it('異常系: 他の訪問者の応募に到着を記録しようとした場合、404 を返すこと', async () => {
+    const owner = createVisitor()
+    const applied = await owner('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+
+    const response = await createVisitor()(
+      `/assignments/${assignment.id}/check-in`,
+      postJson({ code: 'ABC123' }),
+    )
+
+    expect(response.status).toBe(404)
+  })
+
+  it('異常系: 到着確認コードが違う場合、400 と WRONG_CODE を返すこと', async () => {
+    const visit = createVisitor()
+    const applied = await visit('/missions/soon/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+
+    const response = await visit(
+      `/assignments/${assignment.id}/check-in`,
+      postJson({ code: 'NOPE' }),
+    )
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'WRONG_CODE' })
+  })
+
+  it('異常系: 存在しないパスを呼んだ場合、404 と NOT_FOUND を返すこと', async () => {
+    const response = await createVisitor()('/no-such')
+
+    expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({ error: 'NOT_FOUND' })
+  })
+})

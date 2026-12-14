@@ -1,0 +1,53 @@
+/* 色・文字・余白の値はここだけで決める（各コンポーネントに直接の色コードを書かない） */
+:root {
+  --font-body: 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', 'Meiryo', system-ui, sans-serif;
+  --font-hud: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius: 4px;
+  --nav-height: 64px;
+  --tap-min: 48px;
+}
+
+/* ワーカー側: コックピット風の暗い配色 */
+.theme-cockpit {
+  --bg: #060a13;
+  --bg-raised: #0d1524;
+  --bg-inset: #0a101c;
+  --line: #1e3048;
+  --line-strong: #2f4f73;
+  --text: #e8f1fb;
+  --text-dim: #9db2c9;
+  --accent: #38e1ff;
+  --accent-ink: #04222b;
+  --reward: #ffc247;
+  --ok: #5df2a4;
+  --warn: #ff7a66;
+  --focus: #ffffff;
+  color-scheme: dark;
+}
+
+/* 企業側: 明るい背景に濃い文字、大きめの文字 */
+.theme-site {
+  --bg: #ffffff;
+  --bg-raised: #f4f6f8;
+  --bg-inset: #e9edf1;
+  --line: #b6c0ca;
+  --line-strong: #5a6875;
+  --text: #111a22;
+  --text-dim: #3d4a56;
+  --accent: #0a4f8f;
+  --accent-ink: #ffffff;
+  --reward: #111a22;
+  --ok: #0b6b3a;
+  --warn: #a3200d;
+  --focus: #0a4f8f;
+  color-scheme: light;
+  font-size: 18px;
+}
