@@ -2,54 +2,52 @@
 
 画面と API は 1 つの Worker（名前 `soji-app`）、DB は D1（名前 `soji-db`）に置く。
 
-## A. 手元から公開する（最初の 1 回はこれ）
+## A. push したら自動で公開されるようにする（Workers Builds。これが基本）
 
-```sh
-npx wrangler login              # ブラウザが開くので Cloudflare にログインして許可する
-npx wrangler d1 create soji-db  # 本番の DB を作る。表示された database_id を控える
-```
+手元のコマンドは使わない。作業はすべて Cloudflare の管理画面（<https://dash.cloudflare.com>）で行う。画面の文言は Cloudflare の更新で少し変わることがある。
 
-`wrangler.jsonc` の `d1_databases` に、控えた ID を書き足してコミットする（ID は秘密の値ではない）。
+### 1. DB を作る（済み）
 
-```jsonc
-"d1_databases": [
-  { "binding": "DB", "database_name": "soji-db", "database_id": "ここに貼る", "migrations_dir": "migrations" }
-]
-```
+左のメニュー → Storage & Databases → D1 SQL Database → Create Database で `soji-db` を作り、Database ID を `wrangler.jsonc` の `database_id` に書く（ID は秘密の値ではない）。
 
-企業ページ（現場に貼る QR の表示）を見るための合言葉を決めて登録する。合言葉はリポジトリに書かない。
+### 2. リポジトリをつなぐ
 
-```sh
-npx wrangler secret put SITE_KEY   # 聞かれたら、長くて推測できない文字列を入力する
-```
+GitHub の organization の **Owner**（または GitHub Apps Manager の役割）のアカウントで GitHub にログインしたブラウザで行う。
+
+1. 左のメニュー → Compute (Workers) → Workers & Pages を開き、右上の **Create** を押す。
+2. **Import a repository** を選ぶ。
+3. **GitHub** を選ぶ。別の窓で GitHub が開くので、入れる先に organization `soji-app-project` を選び、**Only select repositories** で `soji-app` だけを選んで **Install & Authorize** を押す。
+4. Cloudflare の画面に戻り、一覧から `soji-app-project/soji-app` を選ぶ。
+5. 設定の画面で次のとおりに入れ、**Create and deploy** を押す。
+
+   | 項目              | 値                                                                      |
+   | ----------------- | ----------------------------------------------------------------------- |
+   | Project name      | `soji-app`（`wrangler.jsonc` の `name` と同じ。違うとビルドが失敗する） |
+   | Production branch | `main`                                                                  |
+   | Build command     | `npm run build`                                                         |
+   | Deploy command    | `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`   |
+
+6. ビルドの記録が流れ、終わると公開先 `https://soji-app.<アカウントのサブドメイン>.workers.dev` が表示される。以後は `main` への push で公開される。
+
+### 3. 企業ページの合言葉を登録する
+
+1. Workers & Pages の一覧で `soji-app` を押し、上のタブの **Settings** を開く。
+2. **Variables and Secrets** の **Add** を押す。
+3. Type を **Secret**、Variable name を `SITE_KEY`、Value を長くて推測できない文字列にして **Deploy** を押す。合言葉はリポジトリに書かない。
 
 企業ページは `https://<公開先>/site?key=<合言葉>` で開く。合言葉を登録しないあいだ、公開先では企業ページは表示されない。
 
-ここまでが最初の 1 回だけの準備。以後の公開は次の 1 行で行う。
+### 結果を見る場所
+
+Workers & Pages → `soji-app` → **Deployments** タブ。失敗したビルドは行を押すと記録が読める。
+
+## B. 手元から公開する（自動の公開が使えないとき）
 
 ```sh
-npm run deploy
+npx wrangler login                 # ブラウザが開くので Cloudflare にログインして許可する
+npx wrangler secret put SITE_KEY   # 合言葉を登録していないときだけ
+npm run deploy                     # ビルド → 本番の DB へマイグレーション → 公開
 ```
-
-`npm run deploy` は、ビルド → 本番の DB へマイグレーション → 公開、の順に行う。終わると `https://soji-app.<アカウントのサブドメイン>.workers.dev` が表示される。
-
-## B. push したら自動で公開されるようにする（Workers Builds）
-
-GitHub の organization の **Owner**（または GitHub Apps Manager の役割）で行う。
-
-1. Cloudflare の管理画面 → Workers & Pages → `soji-app` → Settings → Builds → Connect。
-2. GitHub を選び、「Add GitHub account」で organization `soji-app-project` に Cloudflare の GitHub App を入れる。リポジトリは「Only select repositories」で `soji-app` だけを選ぶ。
-3. 設定を次のとおりにする。
-
-   | 項目              | 値                                                                    |
-   | ----------------- | --------------------------------------------------------------------- |
-   | Production branch | `main`                                                                |
-   | Build command     | `npm run build`                                                       |
-   | Deploy command    | `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy` |
-
-4. 以後は `main` への push で公開される。
-
-Worker の名前は `wrangler.jsonc` の `name`（`soji-app`）と同じでなければビルドが失敗する。
 
 ## 管理を複数人で分ける
 

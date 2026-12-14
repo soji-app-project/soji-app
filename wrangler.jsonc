@@ -11,6 +11,7 @@
     {
       "binding": "DB",
       "database_name": "soji-db",
+      "database_id": "6bd06dfe-d0b2-4c26-9e29-961e07b60a85",
       "migrations_dir": "migrations",
     },
   ],
