@@ -42,7 +42,7 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
 
   // 「作業が終わっていない」を押すと、変わる額を見せて確かめる
   await card.getByRole('button', { name: '作業が終わっていない' }).click()
-  await expect(card.getByText('（働いた時間のぶん）に変わります')).toBeVisible()
+  await expect(card.getByText('（働いた時間のぶんの報酬 ＋ 交通費）に変わります')).toBeVisible()
   await shot(page, '22-site-review-partial')
   await card.getByRole('button', { name: '額を変えずに戻る' }).click()
 
