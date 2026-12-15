@@ -170,3 +170,33 @@ export const assignmentPhotos = sqliteTable(
     uniqueIndex('assignment_photos_spot_uq').on(t.assignmentId, t.kind, t.spot),
   ],
 )
+
+export const messages = sqliteTable(
+  'messages',
+  {
+    id: text('id').primaryKey(),
+    assignmentId: text('assignment_id')
+      .notNull()
+      .references(() => assignments.id),
+    sender: text('sender').notNull(),
+    kind: text('kind').notNull(),
+    category: text('category'),
+    body: text('body').notNull(),
+    photoId: text('photo_id'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('messages_assignment_idx').on(t.assignmentId, t.createdAt)],
+)
+
+// やり取りを最後に開いた時刻（応募ごと・立場ごと）
+export const messageReads = sqliteTable(
+  'message_reads',
+  {
+    assignmentId: text('assignment_id')
+      .notNull()
+      .references(() => assignments.id),
+    side: text('side').notNull(),
+    readAt: integer('read_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.assignmentId, t.side] })],
+)

@@ -36,6 +36,8 @@ export const missionSchema = z.object({
   photoSpots: z.array(z.string()),
   // 清掃する範囲の広さ（平方メートル）
   floorAreaM2: z.number().nullable(),
+  // 見本の企業（だれでも入れる）が掲載した案件か
+  sharedDemo: z.boolean(),
 })
 export type MissionDto = z.infer<typeof missionSchema>
 
@@ -172,12 +174,37 @@ export const assignmentWithMissionSchema = z.object({
   // いま取り消すとどの扱いになるか（取り消せないときは null）
   cancelKindNow: cancelKindSchema.nullable(),
   photos: z.array(photoSchema),
+  // 企業からの、まだ読んでいない連絡の数
+  unreadCount: z.number(),
 })
 export type AssignmentWithMissionDto = z.infer<typeof assignmentWithMissionSchema>
 
 export const assignmentListSchema = z.object({ assignments: z.array(assignmentWithMissionSchema) })
 
 export const assignmentResultSchema = z.object({ assignment: assignmentSchema })
+
+// ワーカーと企業のやり取り
+export const messageSchema = z.object({
+  id: z.string(),
+  sender: z.enum(['worker', 'company']),
+  kind: z.enum(['chat', 'irregular']),
+  category: z.enum(['dirty', 'overtime', 'other']).nullable(),
+  body: z.string(),
+  photoId: z.string().nullable(),
+  createdAt: z.number(),
+})
+export type MessageDto = z.infer<typeof messageSchema>
+export const threadSchema = z.object({ messages: z.array(messageSchema), canSend: z.boolean() })
+export type ThreadDto = z.infer<typeof threadSchema>
+export const messageResultSchema = z.object({ message: messageSchema })
+export const messageBodySchema = z.object({
+  kind: z.enum(['chat', 'irregular']).default('chat'),
+  category: z.enum(['dirty', 'overtime', 'other']).nullable().default(null),
+  // 長さの決まりはドメインで判定する
+  body: z.string().max(2000),
+  photoId: z.string().max(64).nullable().default(null),
+})
+export type MessageBody = z.input<typeof messageBodySchema>
 
 export const applyBodySchema = z.object({ revision: z.number().int().min(0).optional() })
 export const checkInBodySchema = z.object({ code: z.string().trim().min(1).max(64) })
@@ -201,6 +228,8 @@ export const crewMemberSchema = z.object({
   workerName: z.string(),
   workerRank: rankSchema,
   photos: z.array(photoSchema),
+  // ワーカーからの、まだ読んでいない連絡の数
+  unreadCount: z.number(),
 })
 export type CrewMemberDto = z.infer<typeof crewMemberSchema>
 
@@ -308,6 +337,10 @@ export const errorCodeSchema = z.enum([
   'PHOTO_TYPE_UNSUPPORTED',
   'TOO_MANY_PHOTOS',
   'PHOTO_STORAGE_FULL',
+  'CHAT_CLOSED',
+  'MESSAGE_EMPTY',
+  'MESSAGE_TOO_LONG',
+  'THREAD_FULL',
   'CHANGED',
   'INTERNAL',
 ])

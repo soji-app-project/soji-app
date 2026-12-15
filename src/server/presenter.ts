@@ -2,13 +2,15 @@ import type { SiteMission } from '@/application/usecase/list-site-missions'
 import type {
   AssignmentDto,
   CompanyDto,
+  MessageDto,
   MissionDto,
   PhotoDto,
   SiteMissionDto,
   VenueDto,
 } from '@/contract/api'
 import { autoApprovalDueAt, type Assignment } from '@/domain/assignment'
-import type { Company } from '@/domain/company'
+import type { Message } from '@/domain/chat'
+import { isDemoCompany, type Company } from '@/domain/company'
 import type { Mission } from '@/domain/mission'
 import type { Photo } from '@/domain/report'
 import type { Venue } from '@/domain/venue'
@@ -40,10 +42,11 @@ export function toMissionDto(mission: Mission, appliedCount: number): MissionDto
     checklist: mission.checklist,
     photoSpots: mission.photoSpots,
     floorAreaM2: mission.floorAreaM2,
+    sharedDemo: isDemoCompany(mission.companyId),
   }
 }
 
-export function toSiteMissionDto(site: SiteMission): SiteMissionDto {
+export function toSiteMissionDto(site: SiteMission, unread: Map<string, number>): SiteMissionDto {
   return {
     ...toMissionDto(site.mission, site.appliedCount),
     checkinCode: site.mission.checkinCode,
@@ -53,12 +56,25 @@ export function toSiteMissionDto(site: SiteMission): SiteMissionDto {
       workerName: worker.name,
       workerRank: worker.rank,
       photos: photos.map(toPhotoDto),
+      unreadCount: unread.get(assignment.id) ?? 0,
     })),
   }
 }
 
 export function toPhotoDto(photo: Photo): PhotoDto {
   return { id: photo.id, kind: photo.kind, spot: photo.spot, createdAt: photo.createdAt }
+}
+
+export function toMessageDto(message: Message): MessageDto {
+  return {
+    id: message.id,
+    sender: message.sender,
+    kind: message.kind,
+    category: message.category,
+    body: message.body,
+    photoId: message.photoId,
+    createdAt: message.createdAt,
+  }
 }
 
 export function toCompanyDto(company: Company): CompanyDto {

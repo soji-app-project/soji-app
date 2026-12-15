@@ -198,7 +198,7 @@ function setScore(key: keyof RatingDto, value: string): void {
 }
 
 .rr__fig figcaption {
-  font-size: 0.9em;
+  font-size: 1em;
   color: var(--text-dim);
 }
 

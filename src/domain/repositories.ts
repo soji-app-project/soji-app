@@ -1,4 +1,5 @@
 import type { Assignment, AssignmentStatus } from './assignment'
+import type { ChatSide, Message } from './chat'
 import type { Company, CompanySession } from './company'
 import type { Mission } from './mission'
 import type { Photo } from './report'
@@ -77,6 +78,21 @@ export interface PhotoRepository {
   findWithData(id: string): Promise<{ photo: Photo; data: Uint8Array } | null>
   // 保存している写真の合計の大きさ
   totalBytes(): Promise<number>
+}
+
+// ワーカーと企業のやり取り
+export interface MessageRepository {
+  // 応募の状態が openStatuses のどれかで、連絡の数が maxCount より少ないときだけ追加する（追加したら true）
+  addIfOpen(
+    message: Message,
+    openStatuses: readonly AssignmentStatus[],
+    maxCount: number,
+  ): Promise<boolean>
+  // 古い順に返す
+  listByAssignments(assignmentIds: string[]): Promise<Message[]>
+  // 「ここまで読んだ」時刻を進める（いまの記録より新しいときだけ書く）
+  markRead(assignmentId: string, side: ChatSide, readAt: number): Promise<void>
+  readTimes(assignmentIds: string[], side: ChatSide): Promise<Map<string, number>>
 }
 
 // ワーカーが案件に付けた「お気に入り」

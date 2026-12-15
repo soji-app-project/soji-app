@@ -39,6 +39,10 @@ const MESSAGES: Record<ErrorCode, string> = {
   PHOTO_TYPE_UNSUPPORTED: 'この形式の画像は送れません。カメラで撮った写真を選んでください',
   TOO_MANY_PHOTOS: '報告用の写真は 12 枚までです',
   PHOTO_STORAGE_FULL: 'いまは写真を受け付けられません。時間をおいてもう一度お試しください',
+  CHAT_CLOSED: 'この案件は確定または取り消し済みのため、連絡を送れません',
+  MESSAGE_EMPTY: '連絡の内容を入力してください',
+  THREAD_FULL: 'この案件の連絡は 200 件に達したため、これ以上送れません',
+  MESSAGE_TOO_LONG: '連絡は 500 文字までにしてください',
   CHANGED: '案件の内容が変更されました。内容を確かめてから、もう一度お試しください',
   INTERNAL: '通信に失敗しました。電波の良い場所でもう一度お試しください',
 }

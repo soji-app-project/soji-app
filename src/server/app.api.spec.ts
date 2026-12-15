@@ -6,6 +6,7 @@ import {
   missionDetailSchema,
   missionListSchema,
   siteMissionListSchema,
+  threadSchema,
   workerSchema,
 } from '@/contract/api'
 import { D1MissionRepository } from '@/gateway/mission-repository'
@@ -42,6 +43,8 @@ describe('API', () => {
   beforeEach(async () => {
     // テストどうしで DB を共有するので、毎回からにしてから案件を入れる
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM message_reads'),
+      env.DB.prepare('DELETE FROM messages'),
       env.DB.prepare('DELETE FROM assignment_photos'),
       env.DB.prepare('DELETE FROM mission_favorites'),
       env.DB.prepare('DELETE FROM assignments'),
@@ -613,6 +616,86 @@ describe('API', () => {
       })
 
       expect(response.status).toBe(400)
+    })
+  })
+
+  describe('ワーカーと企業のやり取り', () => {
+    const site = (body?: unknown): RequestInit => ({
+      ...(body === undefined ? {} : postJson(body)),
+      headers: { 'content-type': 'application/json', 'x-site-key': 'test-site-key' },
+    })
+
+    it('正常系: ワーカーが送った連絡を運営が読んで返信した場合、未読の数が一覧に出て、開くと消えること', async () => {
+      const visit = createVisitor()
+      const applied = await visit('/missions/soon/apply', postJson())
+      const { assignment } = assignmentResultSchema.parse(await applied.json())
+
+      const sent = await visit(
+        `/assignments/${assignment.id}/messages`,
+        postJson({ body: '鍵の場所を教えてください' }),
+      )
+      const listed = siteMissionListSchema.parse(
+        await (await visit('/site/missions', site())).json(),
+      )
+      const crew = listed.missions.flatMap((m) => m.crew)
+      await visit(`/site/assignments/${assignment.id}/messages`, site())
+      await visit(
+        `/site/assignments/${assignment.id}/messages`,
+        site({ body: 'フロントでお渡しします' }),
+      )
+      const mine = assignmentListSchema.parse(await (await visit('/assignments')).json())
+      const thread = threadSchema.parse(
+        await (await visit(`/assignments/${assignment.id}/messages`)).json(),
+      )
+      const after = assignmentListSchema.parse(await (await visit('/assignments')).json())
+
+      expect(sent.status).toBe(201)
+      expect(crew.find((m) => m.assignment.id === assignment.id)?.unreadCount).toBe(1)
+      expect(mine.assignments[0]?.unreadCount).toBe(1)
+      expect(thread.messages.map((m) => m.sender)).toEqual(['worker', 'company'])
+      expect(after.assignments[0]?.unreadCount).toBe(0)
+    })
+
+    it('異常系: ほかの訪問者は、やり取りを読むことも送ることもできないこと', async () => {
+      const visit = createVisitor()
+      const applied = await visit('/missions/soon/apply', postJson())
+      const { assignment } = assignmentResultSchema.parse(await applied.json())
+      const other = createVisitor()
+
+      const read = await other(`/assignments/${assignment.id}/messages`)
+      const write = await other(`/assignments/${assignment.id}/messages`, postJson({ body: 'x' }))
+
+      const noKey = await visit(`/site/assignments/${assignment.id}/messages`)
+      const wrongKey = await visit(`/site/assignments/${assignment.id}/messages`, {
+        headers: { 'x-site-key': 'wrong' },
+      })
+      const asText = await visit(`/assignments/${assignment.id}/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain' },
+        body: JSON.stringify({ body: 'x' }),
+      })
+
+      expect(read.status).toBe(404)
+      expect(write.status).toBe(404)
+      expect(noKey.status).toBe(404)
+      expect(wrongKey.status).toBe(404)
+      expect(asText.status).toBe(400)
+    })
+
+    it('異常系: 空の連絡・501 文字の連絡・作業中でない想定外の報告は、400 になること', async () => {
+      const visit = createVisitor()
+      const applied = await visit('/missions/soon/apply', postJson())
+      const { assignment } = assignmentResultSchema.parse(await applied.json())
+      const post = (body: unknown) =>
+        visit(`/assignments/${assignment.id}/messages`, postJson(body))
+
+      expect(await (await post({ body: '   ' })).json()).toEqual({ error: 'MESSAGE_EMPTY' })
+      expect(await (await post({ body: 'あ'.repeat(501) })).json()).toEqual({
+        error: 'MESSAGE_TOO_LONG',
+      })
+      expect(
+        (await post({ kind: 'irregular', category: 'dirty', body: '汚れがひどい' })).status,
+      ).toBe(400)
     })
   })
 })

@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { CrewMemberDto, RatingDto, SiteMissionDto } from '@/contract/api'
+import ChatThread from '../components/ChatThread.vue'
 import ReviewReport from '../components/ReviewReport.vue'
 import { partialPayYen, totalPayYen } from '@/domain/assignment'
 import { judgeMissionChange, judgeMissionClose } from '@/domain/mission'
@@ -74,6 +75,13 @@ const STATUS_LABEL: Record<CrewMemberDto['assignment']['status'], string> = {
 const busyId = ref<string | null>(null)
 const askingPartialId = ref<string | null>(null)
 const reviewError = ref<{ id: string; message: string } | null>(null)
+
+// ワーカーとのやり取りを開いている応募（運営は合言葉をヘッダで送る）
+const chatOpenId = ref<string | null>(null)
+const chatKey = isCompany ? undefined : siteKey
+function toggleChat(id: string): void {
+  chatOpenId.value = chatOpenId.value === id ? null : id
+}
 
 // 承認のときに付ける評価（3 つともそろったときだけ送る）
 type RatingInput = { speed: number | null; care: number | null; skill: number | null }
@@ -432,6 +440,31 @@ onBeforeUnmount(() => clearInterval(timer))
                     </template>
                   </template>
                 </span>
+                <button
+                  type="button"
+                  class="crew__chat"
+                  :aria-expanded="chatOpenId === member.assignment.id"
+                  @click="toggleChat(member.assignment.id)"
+                >
+                  {{ chatOpenId === member.assignment.id ? '連絡を閉じる' : '連絡する' }}
+                </button>
+                <span v-if="member.unreadCount > 0" class="crew__unread">
+                  新しい連絡 {{ member.unreadCount }} 件
+                </span>
+                <div v-if="chatOpenId === member.assignment.id" class="crew__thread">
+                  <ChatThread
+                    me="company"
+                    :partner="member.workerName"
+                    :load="() => api.partnerThread(member.assignment.id, chatKey)"
+                    :send="(body) => api.partnerPostMessage(member.assignment.id, body, chatKey)"
+                    :photo-src="
+                      (photoId) =>
+                        `${isCompany ? '/api/company/photos' : '/api/site/photos'}/${encodeURIComponent(photoId)}`
+                    "
+                    :site-key="chatKey"
+                    @read="list.run()"
+                  />
+                </div>
               </li>
             </ul>
 
@@ -532,6 +565,31 @@ onBeforeUnmount(() => clearInterval(timer))
 </template>
 
 <style scoped>
+.crew__chat {
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.crew__unread {
+  flex-basis: 100%;
+  font-weight: 700;
+  color: var(--warn);
+  text-align: right;
+}
+
+.crew__thread {
+  flex-basis: 100%;
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-3);
+  border: 2px solid var(--line-strong);
+}
+
 .page {
   max-width: 880px;
   margin: 0 auto;

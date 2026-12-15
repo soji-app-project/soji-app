@@ -100,6 +100,8 @@ describe('企業向けの API', () => {
 
   beforeEach(async () => {
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM message_reads'),
+      env.DB.prepare('DELETE FROM messages'),
       env.DB.prepare('DELETE FROM assignment_photos'),
       env.DB.prepare('DELETE FROM mission_favorites'),
       env.DB.prepare('DELETE FROM assignments'),
@@ -536,5 +538,38 @@ describe('企業向けの API', () => {
     expect(byOther.status).toBe(404)
     expect(bySite.status).toBe(404)
     expect(anonymous.status).toBe(401)
+  })
+
+  it('異常系: 企業の案件のやり取りは、ログインなし・ほかの企業・運営・よそのサイトからは読み書きできないこと', async () => {
+    const owner = await setupCompany('owner@example.com')
+    const other = await setupCompany('other@example.com')
+    const worker = createBrowser()
+    const applied = await worker(`/missions/${owner.mission.id}/apply`, json('POST'))
+    const { assignment } = (await applied.json()) as { assignment: { id: string } }
+    const path = `/company/assignments/${assignment.id}/messages`
+    await worker(`/assignments/${assignment.id}/messages`, json('POST', { body: '質問です' }))
+
+    const byOwner = await owner.browser(path)
+    const reply = await owner.browser(path, json('POST', { body: 'お答えします' }))
+    const anonymous = await createBrowser()(path)
+    const readByOther = await other.browser(path)
+    const writeByOther = await other.browser(path, json('POST', { body: '割り込み' }))
+    const bySite = await worker(`/site/assignments/${assignment.id}/messages`, {
+      headers: { 'x-site-key': 'test-site-key' },
+    })
+    const crossSite = await owner.browser(path, {
+      ...json('POST', { body: 'よそから' }),
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+    })
+    const after = (await (await owner.browser(path)).json()) as { messages: unknown[] }
+
+    expect(byOwner.status).toBe(200)
+    expect(reply.status).toBe(201)
+    expect(anonymous.status).toBe(401)
+    expect(readByOther.status).toBe(404)
+    expect(writeByOther.status).toBe(404)
+    expect(bySite.status).toBe(404)
+    expect(crossSite.status).toBe(401)
+    expect(after.messages).toHaveLength(2)
   })
 })

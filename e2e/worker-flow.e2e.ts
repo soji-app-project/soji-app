@@ -67,6 +67,18 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
   await expect(page.getByRole('button', { name: /到着して QR を読み取る/ })).toBeVisible()
   await shot(page, '05-sorties-applied')
 
+  // 企業に連絡を送れる
+  await page.getByRole('button', { name: /企業に連絡する/ }).click()
+  await expect(page.getByRole('dialog', { name: '企業との連絡' })).toBeVisible()
+  await expect(page.getByText(/まだ連絡はありません/)).toBeVisible()
+  await page.getByLabel(/企業への連絡/).fill('鍵はどこで受け取ればよいですか')
+  await page.getByRole('button', { name: '送る' }).click()
+  await expect(page.getByRole('list', { name: 'これまでの連絡' })).toContainText(
+    '鍵はどこで受け取ればよいですか',
+  )
+  await shot(page, '50-chat-worker')
+  await page.getByRole('button', { name: '閉じる' }).click()
+
   await page.getByRole('button', { name: /到着して QR を読み取る/ }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
 
@@ -114,12 +126,29 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
   await report.getByLabel('掃除機をかけた').check()
   await expect(report.getByText('すべて済み')).toBeVisible()
 
+  // 想定外のことは、種類を選んで写真つきで企業に知らせる
+  await report.getByRole('button', { name: '想定外のことを報告する' }).click()
+  await expect(report.getByRole('button', { name: '企業に報告を送る' })).toBeDisabled()
+  await report.getByText('汚れがひどい', { exact: true }).click()
+  await expect(report.getByText('汚れがひどい（選択中）')).toBeVisible()
+  await report.getByLabel(/くわしい内容/).fill('浴室のカビが想定より多く、30 分ほど延長したいです')
+  await report.getByLabel('報告に付ける写真を撮る').setInputFiles('e2e/fixtures/before.jpg')
+  await expect(report.getByRole('img', { name: '報告に付ける写真' })).toBeVisible()
+  await report.getByRole('button', { name: '企業に報告を送る' }).scrollIntoViewIfNeeded()
+  await shot(page, '51-irregular-form')
+  await report.getByRole('button', { name: '企業に報告を送る' }).click()
+  await expect(report.getByText(/報告を送りました/)).toBeVisible()
+  await page.getByRole('button', { name: /企業に連絡する/ }).click()
+  await expect(page.getByText('想定外の報告: 汚れがひどい')).toBeVisible()
+  await shot(page, '52-chat-irregular')
+  await page.getByRole('button', { name: '閉じる' }).click()
+
   // 退勤のときに「やり切った」か「途中で終える」かを選ぶ
   await page.getByRole('button', { name: /作業を終えて退勤する/ }).click()
   await expect(page.getByRole('dialog', { name: '作業はどこまで終わりましたか' })).toBeVisible()
   await expect(page.getByRole('button', { name: /途中で終える/ })).toBeVisible()
   await page.getByText('ひどい', { exact: true }).click()
-  await expect(page.getByLabel('ひどい')).toBeChecked()
+  await expect(page.getByLabel(/^ひどい/)).toBeChecked()
   await shot(page, '08-checkout-choice')
   await page.getByRole('button', { name: /すべてやり切った/ }).click()
   await expect(page.getByText('企業の確認を待っています')).toBeVisible()

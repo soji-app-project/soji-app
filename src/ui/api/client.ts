@@ -5,7 +5,9 @@ import {
   companyResultSchema,
   demoAvailabilitySchema,
   favoriteResultSchema,
+  messageResultSchema,
   missionResultSchema,
+  threadSchema,
   photoResultSchema,
   okSchema,
   venueListSchema,
@@ -17,6 +19,7 @@ import {
   workerSchema,
   type CompanyRegisterBody,
   type ErrorCode,
+  type MessageBody,
   type MissionDraftBody,
   type RatingDto,
   type VenueBody,
@@ -91,6 +94,27 @@ export const api = {
     id: string,
     body: { kind: 'before' | 'after' | 'issue'; spot: number | null } & ShrunkImage,
   ) => request(photoResultSchema, `/assignments/${seg(id)}/photos`, post(body)),
+  thread: (id: string) => request(threadSchema, `/assignments/${seg(id)}/messages`),
+  postMessage: (id: string, body: MessageBody) =>
+    request(messageResultSchema, `/assignments/${seg(id)}/messages`, post(body)),
+  // 企業・運営から見たやり取り（運営は合言葉をヘッダで送る）
+  partnerThread: (id: string, siteKey?: string) =>
+    request(
+      threadSchema,
+      `/${siteKey === undefined ? 'company' : 'site'}/assignments/${seg(id)}/messages`,
+      siteKey === undefined ? undefined : { headers: { 'x-site-key': siteKey } },
+    ),
+  partnerPostMessage: (id: string, body: MessageBody, siteKey?: string) =>
+    request(
+      messageResultSchema,
+      `/${siteKey === undefined ? 'company' : 'site'}/assignments/${seg(id)}/messages`,
+      siteKey === undefined
+        ? post(body)
+        : {
+            ...post(body),
+            headers: { 'content-type': 'application/json', 'x-site-key': siteKey },
+          },
+    ),
   setFavorite: (id: string, favorite: boolean) =>
     request(favoriteResultSchema, `/missions/${seg(id)}/favorite`, send('PUT', { favorite })),
   cancel: (id: string) => request(assignmentResultSchema, `/assignments/${seg(id)}/cancel`, post()),

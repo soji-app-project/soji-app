@@ -7,6 +7,7 @@ import {
   companyLoginBodySchema,
   companyRegisterBodySchema,
   favoriteBodySchema,
+  messageBodySchema,
   photoBodySchema,
   missionCreateBodySchema,
   missionDraftBodySchema,
@@ -23,7 +24,9 @@ import {
   type WorkerDto,
 } from '@/contract/api'
 import type { GeoBounds, GeoPoint } from '@/domain/geo'
+import type { ChatParty } from '@/application/usecase/chat'
 import type { SignedIn } from '@/application/usecase/company-account'
+import type { SiteMission } from '@/application/usecase/list-site-missions'
 import type { Company } from '@/domain/company'
 import type { Photo } from '@/domain/report'
 import type { Worker } from '@/domain/worker'
@@ -32,6 +35,7 @@ import type { Env } from './env'
 import {
   toAssignmentDto,
   toCompanyDto,
+  toMessageDto,
   toMissionDto,
   toPhotoDto,
   toSiteMissionDto,
@@ -94,6 +98,10 @@ const STATUS_BY_ERROR: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500
   PHOTO_TYPE_UNSUPPORTED: 400,
   TOO_MANY_PHOTOS: 409,
   PHOTO_STORAGE_FULL: 409,
+  CHAT_CLOSED: 409,
+  MESSAGE_EMPTY: 400,
+  MESSAGE_TOO_LONG: 400,
+  THREAD_FULL: 409,
   CHANGED: 409,
   INTERNAL: 500,
 }
@@ -126,6 +134,38 @@ export function createApp() {
         'cache-control': 'private, max-age=3600',
       },
     })
+  }
+
+  // やり取りを読む・送る（ワーカー・企業・運営で、だれとして扱うかだけが違う）
+  const readThread = async (c: Context<AppEnv>, party: ChatParty) => {
+    const thread = await c.get('container').readThread.execute(c.req.param('id') ?? '', party)
+    if (!thread) return fail('NOT_FOUND')
+    return c.json({ messages: thread.messages.map(toMessageDto), canSend: thread.canSend })
+  }
+  const postMessage = async (c: Context<AppEnv>, party: ChatParty) => {
+    // 本文は JSON として送られたものだけを、大きさを限って読む
+    if (!c.req.header('content-type')?.startsWith('application/json')) return fail('BAD_REQUEST')
+    const raw = await c.req.text()
+    if (raw.length > 20_000) return fail('BAD_REQUEST')
+    const json = await Promise.resolve(raw)
+      .then((text): unknown => JSON.parse(text))
+      .catch(() => null)
+    const parsed = messageBodySchema.safeParse(json)
+    if (!parsed.success) return fail('BAD_REQUEST')
+    const result = await c.get('container').postMessage.execute({
+      assignmentId: c.req.param('id') ?? '',
+      party,
+      ...parsed.data,
+    })
+    if (!result.ok) return fail(result.error)
+    return c.json({ message: toMessageDto(result.value) }, 201)
+  }
+  // 企業・運営の一覧に、ワーカーからの未読の数を添える
+  const toSiteList = async (c: Context<AppEnv>, found: SiteMission[]) => {
+    const ids = found.flatMap((m) => m.crew.map((member) => member.assignment.id))
+    const unread = await c.get('container').countUnread.execute(ids, 'company')
+    const missions: SiteMissionDto[] = found.map((m) => toSiteMissionDto(m, unread))
+    return c.json({ missions })
   }
 
   app.onError((error) => {
@@ -245,12 +285,17 @@ export function createApp() {
 
   app.get('/assignments', async (c) => {
     const mine = await c.get('container').listMyAssignments.execute(c.get('worker').id)
+    const unread = await c.get('container').countUnread.execute(
+      mine.map((item) => item.assignment.id),
+      'worker',
+    )
     const assignments: AssignmentWithMissionDto[] = mine.map(
       ({ assignment, mission, appliedCount, cancelKindNow, photos }) => ({
         assignment: toAssignmentDto(assignment),
         mission: toMissionDto(mission, appliedCount),
         cancelKindNow,
         photos: photos.map(toPhotoDto),
+        unreadCount: unread.get(assignment.id) ?? 0,
       }),
     )
     return c.json({ assignments })
@@ -319,6 +364,9 @@ export function createApp() {
     ),
   )
 
+  app.get('/assignments/:id/messages', (c) => readThread(c, { workerId: c.get('worker').id }))
+  app.post('/assignments/:id/messages', (c) => postMessage(c, { workerId: c.get('worker').id }))
+
   app.post('/assignments/:id/cancel', async (c) => {
     const result = await c.get('container').cancelAssignment.execute({
       workerId: c.get('worker').id,
@@ -340,10 +388,11 @@ export function createApp() {
   })
 
   app.get('/site/missions', async (c) => {
-    const found = await c.get('container').listSiteMissions.execute(null)
-    const missions: SiteMissionDto[] = found.map(toSiteMissionDto)
-    return c.json({ missions })
+    return toSiteList(c, await c.get('container').listSiteMissions.execute(null))
   })
+
+  app.get('/site/assignments/:id/messages', (c) => readThread(c, { companyId: null }))
+  app.post('/site/assignments/:id/messages', (c) => postMessage(c, { companyId: null }))
 
   app.get('/site/photos/:photoId', async (c) =>
     servePhoto(
@@ -465,9 +514,7 @@ export function createApp() {
   })
 
   app.get('/company/missions', async (c) => {
-    const found = await c.get('container').listSiteMissions.execute(c.get('company').id)
-    const missions: SiteMissionDto[] = found.map(toSiteMissionDto)
-    return c.json({ missions })
+    return toSiteList(c, await c.get('container').listSiteMissions.execute(c.get('company').id))
   })
 
   app.post(
@@ -505,6 +552,13 @@ export function createApp() {
     if (!result.ok) return fail(result.error)
     return c.json({ ok: true })
   })
+
+  app.get('/company/assignments/:id/messages', (c) =>
+    readThread(c, { companyId: c.get('company').id }),
+  )
+  app.post('/company/assignments/:id/messages', (c) =>
+    postMessage(c, { companyId: c.get('company').id }),
+  )
 
   app.get('/company/photos/:photoId', async (c) =>
     servePhoto(

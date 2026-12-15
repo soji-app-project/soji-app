@@ -6,6 +6,7 @@ import { partialPayYen, totalPayYen } from '@/domain/assignment'
 import { transportPayYen } from '@/domain/mission'
 import { missingSpots, normalizeChecked } from '@/domain/report'
 import { api, ApiError } from '../api/client'
+import ChatThread from '../components/ChatThread.vue'
 import ChoiceSheet from '../components/ChoiceSheet.vue'
 import HudPanel from '../components/HudPanel.vue'
 import NextLink from '../components/NextLink.vue'
@@ -35,6 +36,8 @@ const now = useNow()
 const scanningId = ref<string | null>(null)
 const leavingId = ref<string | null>(null)
 const cancellingId = ref<string | null>(null)
+// 企業とのやり取りを開いている応募
+const chattingId = ref<string | null>(null)
 const busyId = ref<string | null>(null)
 const scanError = ref<string | null>(null)
 // 到着を記録できた時刻（確認の表示を閉じるまで持つ）
@@ -44,6 +47,7 @@ const sheetError = ref<string | null>(null)
 const items = computed(() => list.data.value?.assignments ?? [])
 const scanning = computed(() => items.value.find((i) => i.assignment.id === scanningId.value))
 const leaving = computed(() => items.value.find((i) => i.assignment.id === leavingId.value))
+const chatting = computed(() => items.value.find((i) => i.assignment.id === chattingId.value))
 const cancelling = computed(() => items.value.find((i) => i.assignment.id === cancellingId.value))
 
 // 途中で終えた場合に支払われる額の見込み（確定の額は退勤のときにサーバが決める）
@@ -75,6 +79,12 @@ function openLeaving(id: string): void {
   transportClaim.value = ''
   dirtLevel.value = null
   leavingId.value = id
+}
+
+// やり取りを閉じたら、未読の数を読み直す
+function closeChat(): void {
+  chattingId.value = null
+  void list.run()
 }
 
 function openCancelling(id: string): void {
@@ -269,6 +279,19 @@ onMounted(async () => {
         <h2 class="sortie__title">{{ item.mission.title }}</h2>
         <p class="sortie__company">{{ item.mission.companyName }}・{{ item.mission.siteName }}</p>
 
+        <button
+          v-if="item.assignment.status !== 'cancelled' && item.assignment.status !== 'no_show'"
+          type="button"
+          class="sortie__chat cut-line"
+          :class="item.unreadCount > 0 ? '' : 'cut-line--quiet'"
+          @click="chattingId = item.assignment.id"
+        >
+          企業に連絡する
+          <span v-if="item.unreadCount > 0" class="sortie__unread">
+            新しい連絡 {{ item.unreadCount }} 件
+          </span>
+        </button>
+
         <template v-if="item.assignment.status === 'cancelled'">
           <p class="sortie__ended">
             <span class="sortie__badge">取り消し済み</span>
@@ -415,7 +438,7 @@ onMounted(async () => {
           name="dirt"
           :value="level.value"
         />
-        <span>{{ level.label }}</span>
+        <span>{{ level.label }}{{ dirtLevel === level.value ? '（選択中）' : '' }}</span>
       </label>
     </fieldset>
     <!-- やり切ったと申告できないときは、押せないボタンを置かず、理由と次にできることを出す -->
@@ -449,9 +472,28 @@ onMounted(async () => {
       <span class="sheet__second-sub">いま退勤すると 約 {{ formatYen(partialEstimate) }}</span>
     </button>
     <p class="sheet__note">
-      作業が残っている場合はこちら。働いた時間のぶん（報酬 ÷ 予定の時間 ×
-      働いた時間）が支払われます。
+      作業が残っている場合はこちら。働いた時間のぶんが支払われます。
+      <span class="sheet__formula">報酬 ÷ 予定の時間 × 働いた時間</span>
     </p>
+  </ChoiceSheet>
+
+  <ChoiceSheet v-if="chatting" title="企業との連絡" @close="closeChat">
+    <p class="sheet__lead">{{ chatting.mission.companyName }}・{{ chatting.mission.title }}</p>
+    <ChatThread
+      me="worker"
+      partner="企業"
+      :notice="
+        chatting.mission.sharedDemo
+          ? '見本の企業の案件です。連絡はお試しの方の全員に見えます。名前や連絡先を書かないでください。'
+          : undefined
+      "
+      :load="() => api.thread(chatting!.assignment.id)"
+      :send="(body) => api.postMessage(chatting!.assignment.id, body)"
+      :photo-src="
+        (photoId) =>
+          `/api/assignments/${encodeURIComponent(chatting!.assignment.id)}/photos/${encodeURIComponent(photoId)}`
+      "
+    />
   </ChoiceSheet>
 
   <ChoiceSheet v-if="cancelling" title="出撃を取り消しますか" @close="cancellingId = null">
@@ -477,6 +519,33 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.sheet__formula {
+  display: block;
+  white-space: nowrap;
+}
+
+.sortie__chat {
+  --cut: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--tap-min);
+  margin: var(--space-3) 0;
+  padding: var(--space-1) var(--space-4);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* 新しい連絡は、いま見てほしい一点なので赤で知らせる */
+.sortie__unread {
+  color: var(--warn);
+}
+
 .dirt {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

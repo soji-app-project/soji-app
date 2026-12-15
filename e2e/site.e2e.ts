@@ -35,6 +35,11 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
     expect(sent.status()).toBe(201)
   }
 
+  // ワーカーから連絡が届いている
+  await page.request.post(`/api/assignments/${assignment.id}/messages`, {
+    data: { body: '洗剤の置き場所を教えてください' },
+  })
+
   const me = workerSchema.parse(await (await page.request.get('/api/me')).json())
   // ほかのテストのワーカーも並ぶので、自分のワーカーの行・カードに絞って確かめる
   const mine = page.getByRole('listitem').filter({ hasText: me.name })
@@ -43,6 +48,21 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
   await expect(page.getByRole('heading', { name: '清掃の受付と確認' })).toBeVisible()
   await expect(mine.getByText('作業中です')).toBeVisible()
   await shot(page, '20-site-status')
+
+  // 新しい連絡の数が出ていて、開くと読めて返信できる
+  await expect(mine.getByText('新しい連絡 1 件').last()).toBeVisible()
+  // 案件のカードの中の、このワーカーの行（内側の項目）
+  const row = mine.filter({ has: page.getByRole('button', { name: /連絡/ }) }).last()
+  await row.getByRole('button', { name: /連絡する/ }).click()
+  await expect(row.getByText('洗剤の置き場所を教えてください')).toBeVisible()
+  await row.getByLabel(/への連絡/).fill('1 階の倉庫の棚にあります。')
+  await row.getByRole('button', { name: '送る' }).click()
+  await expect(row.getByText('1 階の倉庫の棚にあります。')).toBeVisible()
+  await row.scrollIntoViewIfNeeded()
+  await shot(page, '53-site-chat')
+  await row.getByRole('button', { name: '連絡を閉じる' }).click()
+  const thread = await page.request.get(`/api/assignments/${assignment.id}/messages`)
+  expect(await thread.text()).toContain('1 階の倉庫の棚にあります。')
 
   await page.request.post(`/api/assignments/${assignment.id}/check-out`, {
     data: { outcome: 'done', checked: [0, 1, 2], dirtLevel: 3 },

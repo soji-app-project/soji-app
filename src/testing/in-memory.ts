@@ -1,5 +1,6 @@
 import type { Clock, IdGenerator, PasswordHasher, SessionTokens } from '@/application/ports'
 import { holdsSeat, type Assignment, type AssignmentStatus } from '@/domain/assignment'
+import type { ChatSide, Message } from '@/domain/chat'
 import type { Company, CompanySession } from '@/domain/company'
 import type { Mission } from '@/domain/mission'
 import type {
@@ -8,6 +9,7 @@ import type {
   CompanyRepository,
   CompanySessionRepository,
   FavoriteRepository,
+  MessageRepository,
   MissionRepository,
   PhotoRepository,
   VenueRepository,
@@ -323,5 +325,45 @@ export class InMemoryPhotoRepository implements PhotoRepository {
 
   async totalBytes(): Promise<number> {
     return [...this.items.values()].reduce((sum, item) => sum + item.photo.bytes, 0)
+  }
+}
+
+export class InMemoryMessageRepository implements MessageRepository {
+  readonly items: Message[] = []
+  readonly reads = new Map<string, number>()
+
+  constructor(private readonly assignments: InMemoryAssignmentRepository) {}
+
+  async addIfOpen(
+    message: Message,
+    openStatuses: readonly AssignmentStatus[],
+    maxCount: number,
+  ): Promise<boolean> {
+    const status = this.assignments.items.get(message.assignmentId)?.status
+    if (!status || !openStatuses.includes(status)) return false
+    if (this.items.filter((m) => m.assignmentId === message.assignmentId).length >= maxCount)
+      return false
+    this.items.push(message)
+    return true
+  }
+
+  async listByAssignments(assignmentIds: string[]): Promise<Message[]> {
+    return this.items
+      .filter((m) => assignmentIds.includes(m.assignmentId))
+      .sort((a, b) => a.createdAt - b.createdAt)
+  }
+
+  async markRead(assignmentId: string, side: ChatSide, readAt: number): Promise<void> {
+    const key = `${assignmentId}\n${side}`
+    this.reads.set(key, Math.max(this.reads.get(key) ?? 0, readAt))
+  }
+
+  async readTimes(assignmentIds: string[], side: ChatSide): Promise<Map<string, number>> {
+    const times = new Map<string, number>()
+    for (const id of assignmentIds) {
+      const at = this.reads.get(`${id}\n${side}`)
+      if (at !== undefined) times.set(id, at)
+    }
+    return times
   }
 }

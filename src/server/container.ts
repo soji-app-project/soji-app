@@ -9,6 +9,8 @@ import {
 import { CloseMission, CreateMission, UpdateMission } from '@/application/usecase/manage-missions'
 import { ListFavorites, SetFavorite } from '@/application/usecase/favorite-missions'
 import { AddPhoto, GetPhoto } from '@/application/usecase/site-report'
+import { CountUnread, PostMessage, ReadThread } from '@/application/usecase/chat'
+import { D1MessageRepository } from '@/gateway/message-repository'
 import { D1FavoriteRepository } from '@/gateway/favorite-repository'
 import { D1PhotoRepository } from '@/gateway/photo-repository'
 import { CreateVenue, ListVenues } from '@/application/usecase/manage-venues'
@@ -44,6 +46,7 @@ export function createContainer(env: Env) {
   const venues = new D1VenueRepository(db)
   const favorites = new D1FavoriteRepository(db)
   const photos = new D1PhotoRepository(db)
+  const messages = new D1MessageRepository(db)
   const hasher = pbkdf2Hasher
   const tokens = randomSessionTokens
   const clock = systemClock
@@ -63,6 +66,9 @@ export function createContainer(env: Env) {
     checkOut: new CheckOut(missions, assignments, photos, clock),
     addPhoto: new AddPhoto(missions, assignments, photos, clock, ids),
     getPhoto: new GetPhoto(missions, assignments, photos),
+    readThread: new ReadThread(missions, assignments, messages, clock),
+    postMessage: new PostMessage(missions, assignments, messages, photos, clock, ids),
+    countUnread: new CountUnread(messages),
     cancelAssignment: new CancelAssignment(missions, assignments, clock),
     reviewAssignment: new ReviewAssignment(missions, assignments, clock),
     listSiteMissions: new ListSiteMissions(
