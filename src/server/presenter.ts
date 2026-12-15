@@ -3,12 +3,14 @@ import type {
   AssignmentDto,
   CompanyDto,
   MissionDto,
+  PhotoDto,
   SiteMissionDto,
   VenueDto,
 } from '@/contract/api'
 import { autoApprovalDueAt, type Assignment } from '@/domain/assignment'
 import type { Company } from '@/domain/company'
 import type { Mission } from '@/domain/mission'
+import type { Photo } from '@/domain/report'
 import type { Venue } from '@/domain/venue'
 
 // ワーカー向けの形には到着確認コードを含めない
@@ -35,6 +37,9 @@ export function toMissionDto(mission: Mission, appliedCount: number): MissionDto
     revision: mission.revision,
     transportKind: mission.transportKind,
     transportYen: mission.transportYen,
+    checklist: mission.checklist,
+    photoSpots: mission.photoSpots,
+    floorAreaM2: mission.floorAreaM2,
   }
 }
 
@@ -43,12 +48,17 @@ export function toSiteMissionDto(site: SiteMission): SiteMissionDto {
     ...toMissionDto(site.mission, site.appliedCount),
     checkinCode: site.mission.checkinCode,
     favoriteCount: site.favoriteCount,
-    crew: site.crew.map(({ assignment, worker }) => ({
+    crew: site.crew.map(({ assignment, worker, photos }) => ({
       assignment: toAssignmentDto(assignment),
       workerName: worker.name,
       workerRank: worker.rank,
+      photos: photos.map(toPhotoDto),
     })),
   }
+}
+
+export function toPhotoDto(photo: Photo): PhotoDto {
+  return { id: photo.id, kind: photo.kind, spot: photo.spot, createdAt: photo.createdAt }
 }
 
 export function toCompanyDto(company: Company): CompanyDto {
@@ -81,6 +91,9 @@ export function toAssignmentDto(assignment: Assignment): AssignmentDto {
     outcome: assignment.outcome,
     payYen: assignment.payYen,
     transportYen: assignment.transportYen,
+    checked: assignment.checked,
+    dirtLevel: assignment.dirtLevel,
+    rating: assignment.rating,
     cancelKind: assignment.cancelKind,
   }
 }

@@ -17,7 +17,13 @@ type Template = Omit<
   | 'revision'
   | 'transportKind'
   | 'transportYen'
+  | 'checklist'
+  | 'photoSpots'
+  | 'floorAreaM2'
 > & {
+  // 完了チェックシートと写真を撮る場所（書かなければ無し）
+  report?: Pick<Mission, 'checklist' | 'photoSpots'>
+  floorAreaM2?: number
   // 交通費（書かなければ出さない）
   transport?: Pick<Mission, 'transportKind' | 'transportYen'>
   startsInMs: number
@@ -27,6 +33,11 @@ type Template = Omit<
 const TEMPLATES: Template[] = [
   {
     transport: { transportKind: 'flat', transportYen: 500 },
+    report: {
+      checklist: ['リネンを全室で交換した', '水回りを拭き上げた', '掃除機をかけた'],
+      photoSpots: ['801 号室のベッド'],
+    },
+    floorAreaM2: 300,
     companyName: 'ホテル ルミエール新宿',
     siteName: '本館 8F',
     address: '東京都新宿区新宿 3-5-6 ルミエール新宿 本館 8 階',
@@ -152,10 +163,13 @@ export class ReplenishDemoMissions {
     // （区切りは「すぐ始まる案件」の開始までの時間と同じ長さなので、開始後は次の区切りの ID になる）
     const slot = Math.floor(now / SLOT_MS)
     const created = templates.map(
-      ({ startsInMs, durationMs, transport, ...rest }, index): Mission => ({
+      ({ startsInMs, durationMs, transport, report, floorAreaM2, ...rest }, index): Mission => ({
         ...rest,
         transportKind: transport?.transportKind ?? 'none',
         transportYen: transport?.transportYen ?? 0,
+        checklist: report?.checklist ?? [],
+        photoSpots: report?.photoSpots ?? [],
+        floorAreaM2: floorAreaM2 ?? null,
         id: `demo-${slot}-${index}`,
         startsAt: now + startsInMs,
         endsAt: now + startsInMs + durationMs,

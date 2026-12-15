@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `assignment_photos_spot_uq` ON `assignment_photos` (`assignment_id`,`kind`,`spot`);

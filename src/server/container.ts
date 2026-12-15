@@ -8,7 +8,9 @@ import {
 } from '@/application/usecase/company-account'
 import { CloseMission, CreateMission, UpdateMission } from '@/application/usecase/manage-missions'
 import { ListFavorites, SetFavorite } from '@/application/usecase/favorite-missions'
+import { AddPhoto, GetPhoto } from '@/application/usecase/site-report'
 import { D1FavoriteRepository } from '@/gateway/favorite-repository'
+import { D1PhotoRepository } from '@/gateway/photo-repository'
 import { CreateVenue, ListVenues } from '@/application/usecase/manage-venues'
 import { ReviewAssignment } from '@/application/usecase/review-assignment'
 import { ApplyToMission } from '@/application/usecase/apply-to-mission'
@@ -41,11 +43,12 @@ export function createContainer(env: Env) {
   const sessions = new D1CompanySessionRepository(db)
   const venues = new D1VenueRepository(db)
   const favorites = new D1FavoriteRepository(db)
+  const photos = new D1PhotoRepository(db)
   const hasher = pbkdf2Hasher
   const tokens = randomSessionTokens
   const clock = systemClock
   const ids = uuidGenerator
-  const listMyAssignments = new ListMyAssignments(missions, assignments, clock)
+  const listMyAssignments = new ListMyAssignments(missions, assignments, photos, clock)
   return {
     getWorkerProfile: new GetWorkerProfile(listMyAssignments),
     ensureWorker: new EnsureWorker(workers, clock, ids),
@@ -57,10 +60,19 @@ export function createContainer(env: Env) {
     applyToMission: new ApplyToMission(missions, assignments, workers, clock, ids),
     listMyAssignments,
     checkIn: new CheckIn(missions, assignments, clock),
-    checkOut: new CheckOut(missions, assignments, clock),
+    checkOut: new CheckOut(missions, assignments, photos, clock),
+    addPhoto: new AddPhoto(missions, assignments, photos, clock, ids),
+    getPhoto: new GetPhoto(missions, assignments, photos),
     cancelAssignment: new CancelAssignment(missions, assignments, clock),
     reviewAssignment: new ReviewAssignment(missions, assignments, clock),
-    listSiteMissions: new ListSiteMissions(missions, assignments, workers, favorites, clock),
+    listSiteMissions: new ListSiteMissions(
+      missions,
+      assignments,
+      workers,
+      favorites,
+      photos,
+      clock,
+    ),
     replenishDemoMissions: new ReplenishDemoMissions(missions, clock, ids),
     registerCompany: new RegisterCompany(companies, sessions, hasher, tokens, clock, ids),
     loginCompany: new LoginCompany(companies, sessions, hasher, tokens, clock),

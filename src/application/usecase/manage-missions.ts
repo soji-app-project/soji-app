@@ -1,4 +1,5 @@
 import { DEMO_MAX_OPEN_MISSIONS, isDemoCompany } from '@/domain/company'
+import { normalizeItems } from '@/domain/report'
 import {
   judgeMissionChange,
   judgeMissionClose,
@@ -15,6 +16,15 @@ import type {
 } from '@/domain/repositories'
 import { err, ok, type Result } from '@/domain/result'
 import type { Clock, IdGenerator } from '../ports'
+
+// 入力されたチェックシートと撮る場所を、保存する形に整える
+function tidy(draft: MissionDraft): MissionDraft {
+  return {
+    ...draft,
+    checklist: normalizeItems(draft.checklist),
+    photoSpots: normalizeItems(draft.photoSpots),
+  }
+}
 
 // 企業側: 登録済みの店舗を選んで案件を掲載する
 export class CreateMission {
@@ -34,7 +44,8 @@ export class CreateMission {
     // ほかの企業の店舗は、無いものとして扱う
     if (!venue || venue.companyId !== input.companyId) return err('NOT_FOUND')
     const now = this.clock.now()
-    const problem = judgeMissionDraft(input.draft, now)
+    const draft = tidy(input.draft)
+    const problem = judgeMissionDraft(draft, now)
     if (problem) return err(problem)
     // 見本の企業はだれでも入れるので、同時に掲載できる数を限る
     if (isDemoCompany(input.companyId)) {
@@ -44,7 +55,7 @@ export class CreateMission {
       if (open.length >= DEMO_MAX_OPEN_MISSIONS) return err('DEMO_LIMIT')
     }
     const mission: Mission = {
-      ...input.draft,
+      ...draft,
       id: this.ids.next(),
       companyName: venue.name,
       area: venue.area,
@@ -83,9 +94,10 @@ export class UpdateMission {
     const counts = await this.assignments.countByMissions([mission.id])
     const blocked = judgeMissionChange(mission, counts.get(mission.id) ?? 0, now)
     if (blocked) return err(blocked)
-    const problem = judgeMissionDraft(input.draft, now)
+    const draft = tidy(input.draft)
+    const problem = judgeMissionDraft(draft, now)
     if (problem) return err(problem)
-    const next: Mission = { ...mission, ...input.draft, revision: mission.revision + 1 }
+    const next: Mission = { ...mission, ...draft, revision: mission.revision + 1 }
     // 確認のあとに応募が入っていたら、置き換えずに失敗として返す
     return (await this.missions.replaceIfNoApplicants(next)) ? ok(next) : err('HAS_APPLICANTS')
   }

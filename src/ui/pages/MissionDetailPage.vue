@@ -175,6 +175,22 @@ onMounted(() => void detail.run())
       </div>
     </dl>
 
+    <section v-if="mission.checklist.length + mission.photoSpots.length > 0" class="duty">
+      <h2 class="duty__title">当日に報告すること</h2>
+      <template v-if="mission.photoSpots.length > 0">
+        <p class="duty__lead">作業の前と後に、次の場所の写真を撮ります。</p>
+        <ul class="duty__list">
+          <li v-for="spot in mission.photoSpots" :key="spot">{{ spot }}</li>
+        </ul>
+      </template>
+      <template v-if="mission.checklist.length > 0">
+        <p class="duty__lead">終わったら、次の項目にチェックを入れます。</p>
+        <ul class="duty__list">
+          <li v-for="item in mission.checklist" :key="item">{{ item }}</li>
+        </ul>
+      </template>
+    </section>
+
     <div class="launch">
       <template v-if="!myStatus">
         <p v-if="applyError" class="launch__error" role="alert">{{ applyError }}</p>
@@ -199,6 +215,31 @@ onMounted(() => void detail.run())
 </template>
 
 <style scoped>
+.duty {
+  margin-top: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.duty__title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.duty__lead {
+  margin-top: var(--space-2);
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.duty__list {
+  margin-top: var(--space-1);
+  padding-left: 1.2em;
+  font-size: 15px;
+  line-height: 1.7;
+  list-style: square;
+}
+
 .brief__transport {
   margin-top: var(--space-1);
   font-size: 14px;

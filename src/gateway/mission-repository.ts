@@ -11,7 +11,33 @@ function toMission(row: Row): Mission {
   if (!isRank(row.requiredRank)) throw new Error(`unknown rank: ${row.requiredRank}`)
   if (!isTransportKind(row.transportKind))
     throw new Error(`unknown transport kind: ${row.transportKind}`)
-  return { ...row, requiredRank: row.requiredRank, transportKind: row.transportKind }
+  const { checklistJson, photoSpotsJson, ...rest } = row
+  return {
+    ...rest,
+    requiredRank: row.requiredRank,
+    transportKind: row.transportKind,
+    checklist: toStrings(checklistJson),
+    photoSpots: toStrings(photoSpotsJson),
+  }
+}
+
+// JSON で持った文字列の配列を読む（形が違えば空として扱う）
+function toStrings(json: string): string[] {
+  try {
+    const value: unknown = JSON.parse(json)
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function toRow(mission: Mission): typeof missions.$inferInsert {
+  const { checklist, photoSpots, ...rest } = mission
+  return {
+    ...rest,
+    checklistJson: JSON.stringify(checklist),
+    photoSpotsJson: JSON.stringify(photoSpots),
+  }
 }
 
 export class D1MissionRepository implements MissionRepository {
@@ -40,7 +66,7 @@ export class D1MissionRepository implements MissionRepository {
   async addMissing(items: Mission[]): Promise<void> {
     // D1 は 1 文あたりの変数の数に上限があるので 1 件ずつ入れる
     for (const item of items) {
-      await this.db.insert(missions).values(item).onConflictDoNothing()
+      await this.db.insert(missions).values(toRow(item)).onConflictDoNothing()
     }
   }
 
@@ -61,6 +87,9 @@ export class D1MissionRepository implements MissionRepository {
         capacity: mission.capacity,
         transportKind: mission.transportKind,
         transportYen: mission.transportYen,
+        checklistJson: JSON.stringify(mission.checklist),
+        photoSpotsJson: JSON.stringify(mission.photoSpots),
+        floorAreaM2: mission.floorAreaM2,
         revision: mission.revision,
       })
       .where(

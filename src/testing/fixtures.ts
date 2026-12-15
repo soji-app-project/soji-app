@@ -31,6 +31,9 @@ export function buildMission(overrides: Partial<Mission> = {}): Mission {
     revision: 0,
     transportKind: 'none',
     transportYen: 0,
+    checklist: [],
+    photoSpots: [],
+    floorAreaM2: null,
     ...overrides,
   }
 }
@@ -52,6 +55,9 @@ export function buildAssignment(overrides: Partial<Assignment> = {}): Assignment
     outcome: null,
     payYen: null,
     transportYen: null,
+    checked: null,
+    dirtLevel: null,
+    rating: null,
     cancelledAt: null,
     cancelKind: null,
     ...overrides,

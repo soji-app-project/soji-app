@@ -42,6 +42,7 @@ describe('API', () => {
   beforeEach(async () => {
     // テストどうしで DB を共有するので、毎回からにしてから案件を入れる
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM assignment_photos'),
       env.DB.prepare('DELETE FROM mission_favorites'),
       env.DB.prepare('DELETE FROM assignments'),
       env.DB.prepare('DELETE FROM workers'),
@@ -466,5 +467,152 @@ describe('API', () => {
     )
 
     expect(assignmentResultSchema.parse(await response.json()).assignment.transportYen).toBe(1000)
+  })
+
+  describe('現場の報告', () => {
+    // 1x1 の PNG
+    const PNG =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    const photo = (kind: 'before' | 'after' | 'issue', spot: number | null) =>
+      postJson({ kind, spot, contentType: 'image/png', dataBase64: PNG })
+
+    async function arrive() {
+      const now = Date.now()
+      await new D1MissionRepository(createDb(env.DB)).addMissing([
+        buildMission({
+          id: 'report',
+          startsAt: now + 10 * 60_000,
+          endsAt: now + 3 * HOUR,
+          checkinCode: 'REP123',
+          checklist: ['床', '窓'],
+          photoSpots: ['入口'],
+        }),
+      ])
+      const visit = createVisitor()
+      const applied = await visit('/missions/report/apply', postJson())
+      const { assignment } = assignmentResultSchema.parse(await applied.json())
+      await visit(`/assignments/${assignment.id}/check-in`, postJson({ code: 'REP123' }))
+      return { visit, id: assignment.id }
+    }
+
+    it('正常系: 作業前後の写真を送り、全項目にチェックして退勤した場合、やり切ったと申告できること', async () => {
+      const { visit, id } = await arrive()
+
+      const before = await visit(`/assignments/${id}/photos`, photo('before', 0))
+      await visit(`/assignments/${id}/photos`, photo('after', 0))
+      const listed = assignmentListSchema.parse(await (await visit('/assignments')).json())
+      const done = await visit(
+        `/assignments/${id}/check-out`,
+        postJson({ outcome: 'done', checked: [0, 1], dirtLevel: 2 }),
+      )
+
+      expect(before.status).toBe(201)
+      expect(listed.assignments[0]?.photos.map((p) => p.kind)).toEqual(['before', 'after'])
+      expect(assignmentResultSchema.parse(await done.json()).assignment).toMatchObject({
+        status: 'completed',
+        checked: [0, 1],
+        dirtLevel: 2,
+      })
+    })
+
+    it('異常系: 写真もチェックも無いまま、やり切ったと申告した場合、409 になり退勤にならないこと', async () => {
+      const { visit, id } = await arrive()
+
+      const response = await visit(`/assignments/${id}/check-out`, postJson({ outcome: 'done' }))
+
+      const listed = assignmentListSchema.parse(await (await visit('/assignments')).json())
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ error: 'CHECKLIST_INCOMPLETE' })
+      expect(listed.assignments[0]?.assignment.status).toBe('working')
+    })
+
+    it('正常系: 送った写真は本人が同じ中身で取り出せ、ほかの訪問者には 404 になること', async () => {
+      const { visit, id } = await arrive()
+      const sent = await visit(`/assignments/${id}/photos`, photo('issue', null))
+      const { photo: saved } = (await sent.json()) as { photo: { id: string } }
+
+      const mine = await visit(`/assignments/${id}/photos/${saved.id}`)
+      const others = await createVisitor()(`/assignments/${id}/photos/${saved.id}`)
+      const site = await visit(`/site/photos/${saved.id}`, {
+        headers: { 'x-site-key': 'test-site-key' },
+      })
+
+      expect(mine.headers.get('content-type')).toBe('image/png')
+      expect(mine.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(new Uint8Array(await mine.arrayBuffer())).toEqual(
+        Uint8Array.from(atob(PNG), (ch) => ch.charCodeAt(0)),
+      )
+      expect(others.status).toBe(404)
+      // 見本の案件の写真は、合言葉を持つ運営が見られる
+      expect(site.status).toBe(200)
+    })
+
+    it('異常系: 画像でない形式・base64 でない中身を送った場合、400 になること', async () => {
+      const { visit, id } = await arrive()
+
+      const html = await visit(
+        `/assignments/${id}/photos`,
+        postJson({ kind: 'issue', spot: null, contentType: 'text/html', dataBase64: PNG }),
+      )
+      const broken = await visit(
+        `/assignments/${id}/photos`,
+        postJson({ kind: 'issue', spot: null, contentType: 'image/png', dataBase64: '%%%' }),
+      )
+
+      // 画像と申告していても、中身が画像でなければ受け付けない
+      const fake = await visit(
+        `/assignments/${id}/photos`,
+        postJson({
+          kind: 'issue',
+          spot: null,
+          contentType: 'image/png',
+          dataBase64: btoa('<html>'),
+        }),
+      )
+      const others = await createVisitor()(`/assignments/${id}/photos`, photo('issue', null))
+
+      expect(await html.json()).toEqual({ error: 'PHOTO_TYPE_UNSUPPORTED' })
+      expect(broken.status).toBe(400)
+      expect(await fake.json()).toEqual({ error: 'PHOTO_TYPE_UNSUPPORTED' })
+      expect(others.status).toBe(404)
+    })
+
+    it('正常系: 同じ場所を撮り直した場合は 1 枚のままで、退勤したあとは送れないこと', async () => {
+      const { visit, id } = await arrive()
+      await visit(`/assignments/${id}/photos`, photo('before', 0))
+      await visit(`/assignments/${id}/photos`, photo('before', 0))
+      await visit(`/assignments/${id}/check-out`, postJson({ outcome: 'partial' }))
+
+      const late = await visit(`/assignments/${id}/photos`, photo('after', 0))
+      const listed = assignmentListSchema.parse(await (await visit('/assignments')).json())
+
+      expect(late.status).toBe(409)
+      expect(listed.assignments[0]?.photos.map((p) => p.kind)).toEqual(['before'])
+    })
+
+    it('正常系: 企業（運営）が評価を付けて承認した場合、プロフィールの能力グラフに評価が出ること', async () => {
+      const { visit, id } = await arrive()
+      await visit(`/assignments/${id}/check-out`, postJson({ outcome: 'partial' }))
+
+      await visit(`/site/assignments/${id}/review`, {
+        ...postJson({ decision: 'approve', rating: { speed: 4, care: 5, skill: 3 } }),
+        headers: { 'content-type': 'application/json', 'x-site-key': 'test-site-key' },
+      })
+      const me = workerSchema.parse(await (await visit('/me')).json())
+
+      expect(me.skill).toMatchObject({ speed: 4, care: 5, skill: 3, trust: 5, ratedCount: 1 })
+    })
+
+    it('異常系: 1〜5 でない評価を送った場合、400 になること', async () => {
+      const { visit, id } = await arrive()
+      await visit(`/assignments/${id}/check-out`, postJson({ outcome: 'partial' }))
+
+      const response = await visit(`/site/assignments/${id}/review`, {
+        ...postJson({ decision: 'approve', rating: { speed: 6, care: 5, skill: 3 } }),
+        headers: { 'content-type': 'application/json', 'x-site-key': 'test-site-key' },
+      })
+
+      expect(response.status).toBe(400)
+    })
   })
 })

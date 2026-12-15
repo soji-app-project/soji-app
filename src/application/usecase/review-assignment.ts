@@ -7,6 +7,7 @@ import {
 } from '@/domain/assignment'
 import type { AssignmentRepository, MissionRepository } from '@/domain/repositories'
 import { err, type Result } from '@/domain/result'
+import type { Rating } from '@/domain/skill'
 import type { Clock } from '../ports'
 
 // 企業側: 退勤した作業を確かめて確定する
@@ -24,6 +25,8 @@ export class ReviewAssignment {
     decision: 'approve' | 'partial'
     // 操作している企業（見本の案件を扱う運営の画面からは null）
     companyId: string | null
+    // 承認のときに付ける評価（付けなくてもよい）
+    rating?: Rating | null
   }): Promise<Result<Assignment, ReviewError | 'NOT_FOUND'>> {
     const found = await this.assignments.findById(input.assignmentId)
     if (!found) return err('NOT_FOUND')
@@ -35,8 +38,8 @@ export class ReviewAssignment {
     const assignment = settle(found, mission, now)
     const result =
       input.decision === 'approve'
-        ? approve(assignment, now)
-        : approveAsPartial(assignment, mission, now)
+        ? approve(assignment, now, input.rating ?? null)
+        : approveAsPartial(assignment, mission, now, input.rating ?? null)
     if (!result.ok) {
       if (assignment !== found) await this.assignments.transition(assignment, found.status)
       return result

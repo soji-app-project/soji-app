@@ -1,6 +1,11 @@
 import { cancelKindAt, settle, type Assignment, type CancelKind } from '@/domain/assignment'
 import type { Mission } from '@/domain/mission'
-import type { AssignmentRepository, MissionRepository } from '@/domain/repositories'
+import type {
+  AssignmentRepository,
+  MissionRepository,
+  PhotoRepository,
+} from '@/domain/repositories'
+import type { Photo } from '@/domain/report'
 import type { Clock } from '../ports'
 
 export interface AssignmentWithMission {
@@ -9,12 +14,15 @@ export interface AssignmentWithMission {
   appliedCount: number
   // いま取り消すとどの扱いになるか（取り消せないときは null）
   cancelKindNow: CancelKind | null
+  // 現場で撮った写真
+  photos: Photo[]
 }
 
 export class ListMyAssignments {
   constructor(
     private readonly missions: MissionRepository,
     private readonly assignments: AssignmentRepository,
+    private readonly photos: PhotoRepository,
     private readonly clock: Clock,
   ) {}
 
@@ -23,6 +31,7 @@ export class ListMyAssignments {
     const found = await this.assignments.findByWorker(workerId)
     const missions = await this.missions.findByIds([...new Set(found.map((a) => a.missionId))])
     const byId = new Map(missions.map((m) => [m.id, m]))
+    const photos = await this.photos.listByAssignments(found.map((a) => a.id))
     const counts = await this.assignments.countByMissions(missions.map((m) => m.id))
     const items = await Promise.all(
       found.map(async (a): Promise<AssignmentWithMission[]> => {
@@ -41,6 +50,7 @@ export class ListMyAssignments {
             mission,
             appliedCount: counts.get(mission.id) ?? 0,
             cancelKindNow: assignment.status === 'applied' ? cancelKindAt(mission, now) : null,
+            photos: photos.filter((p) => p.assignmentId === a.id),
           },
         ]
       }),

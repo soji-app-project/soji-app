@@ -73,6 +73,9 @@ const draft = () => {
     capacity: 2,
     transportKind: 'none',
     transportYen: 0,
+    checklist: [],
+    photoSpots: [],
+    floorAreaM2: null,
   }
 }
 
@@ -97,6 +100,7 @@ describe('企業向けの API', () => {
 
   beforeEach(async () => {
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM assignment_photos'),
       env.DB.prepare('DELETE FROM mission_favorites'),
       env.DB.prepare('DELETE FROM assignments'),
       env.DB.prepare('DELETE FROM workers'),
@@ -497,5 +501,40 @@ describe('企業向けの API', () => {
     )
 
     expect(response.status).toBe(401)
+  })
+
+  it('異常系: 企業の案件で撮った写真は、掲載した企業だけが見られ、ほかの企業と運営には 404 になること', async () => {
+    const PNG =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+    const owner = await setupCompany('owner@example.com')
+    const other = await setupCompany('other@example.com')
+    // 開始 30 分前から到着できるよう、開始を近づけてから応募する
+    await env.DB.prepare('UPDATE missions SET starts_at = ?, ends_at = ? WHERE id = ?')
+      .bind(Date.now() + 10 * 60_000, Date.now() + 3 * HOUR, owner.mission.id)
+      .run()
+    const worker = createBrowser()
+    const applied = await worker(`/missions/${owner.mission.id}/apply`, json('POST'))
+    const { assignment } = (await applied.json()) as { assignment: { id: string } }
+    const mine = await owner.browser('/company/missions')
+    const code = siteMissionListSchema.parse(await mine.json()).missions[0]?.checkinCode
+    await worker(`/assignments/${assignment.id}/check-in`, json('POST', { code }))
+    const sent = await worker(
+      `/assignments/${assignment.id}/photos`,
+      json('POST', { kind: 'issue', spot: null, contentType: 'image/png', dataBase64: PNG }),
+    )
+    const { photo } = (await sent.json()) as { photo: { id: string } }
+
+    const byOwner = await owner.browser(`/company/photos/${photo.id}`)
+    const byOther = await other.browser(`/company/photos/${photo.id}`)
+    const bySite = await worker(`/site/photos/${photo.id}`, {
+      headers: { 'x-site-key': 'test-site-key' },
+    })
+    const anonymous = await createBrowser()(`/company/photos/${photo.id}`)
+
+    expect(sent.status).toBe(201)
+    expect(byOwner.status).toBe(200)
+    expect(byOther.status).toBe(404)
+    expect(bySite.status).toBe(404)
+    expect(anonymous.status).toBe(401)
   })
 })

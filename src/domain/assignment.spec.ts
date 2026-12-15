@@ -107,6 +107,9 @@ describe('createAssignment', () => {
       outcome: null,
       payYen: null,
       transportYen: null,
+      checked: null,
+      dirtLevel: null,
+      rating: null,
       cancelledAt: null,
       cancelKind: null,
     })
@@ -277,6 +280,7 @@ describe('checkOut', () => {
         outcome: 'done',
         payYen: 6000,
         transportYen: 0,
+        checked: [],
       },
     })
   })
@@ -294,8 +298,8 @@ describe('checkOut', () => {
 
   it('正常系: 交通費が実費の案件で退勤した場合、申告した額を上限まで付けること', () => {
     const capped = { ...mission, transportKind: 'capped' as const, transportYen: 1000 }
-    const within = checkOut(working, capped, 'done', NOW + HOUR, 640)
-    const over = checkOut(working, capped, 'done', NOW + HOUR, 1800)
+    const within = checkOut(working, capped, 'done', NOW + HOUR, { transportClaimYen: 640 })
+    const over = checkOut(working, capped, 'done', NOW + HOUR, { transportClaimYen: 1800 })
     expect(within.ok && within.value.transportYen).toBe(640)
     expect(over.ok && over.value.transportYen).toBe(1000)
   })
@@ -477,5 +481,59 @@ describe('totalPayYen', () => {
 
   it('境界値: まだ決まっていない額は 0 として数えること', () => {
     expect(totalPayYen({ payYen: null, transportYen: null })).toBe(0)
+  })
+})
+
+describe('退勤の報告と評価', () => {
+  const mission = buildMission({
+    startsAt: NOW,
+    endsAt: NOW + 3 * HOUR,
+    checklist: ['床', '窓'],
+  })
+  const working = buildAssignment({ status: 'working', checkedInAt: NOW })
+  const completed = buildAssignment({
+    status: 'completed',
+    checkedInAt: NOW,
+    checkedOutAt: NOW + HOUR,
+    outcome: 'done',
+    payYen: 6000,
+  })
+
+  it('正常系: チェックの番号は、範囲外と重複を落として小さい順に記録すること', () => {
+    const result = checkOut(working, mission, 'partial', NOW + HOUR, { checked: [1, 1, 7, 0] })
+    expect(result.ok && result.value.checked).toEqual([0, 1])
+  })
+
+  it('境界値: 汚れ具合は 1〜3 だけを記録し、0 や 4 は記録しないこと', () => {
+    const level = (dirtLevel: number) => {
+      const result = checkOut(working, mission, 'partial', NOW + HOUR, { dirtLevel })
+      return result.ok && result.value.dirtLevel
+    }
+    expect([level(0), level(1), level(3), level(4)]).toEqual([null, 1, 3, null])
+  })
+
+  it('正常系: 評価を付けて承認した場合は評価が残り、1〜5 でない評価は付かないこと', () => {
+    const good = approve(completed, NOW + HOUR, { speed: 4, care: 5, skill: 3 })
+    const bad = approve(completed, NOW + HOUR, { speed: 6, care: 5, skill: 3 })
+    expect(good.ok && good.value.rating).toEqual({ speed: 4, care: 5, skill: 3 })
+    expect(bad.ok && bad.value.rating).toBeNull()
+  })
+
+  it('異常系: 自動で確定したあとに評価つきで承認しようとした場合、INVALID_STATUS になること', () => {
+    const settled = settle(completed, mission, NOW + HOUR + AUTO_APPROVE_AFTER_MS)
+    expect(settled.rating).toBeNull()
+    expect(approve(settled, NOW + 2 * HOUR, { speed: 5, care: 5, skill: 5 })).toEqual({
+      ok: false,
+      error: 'INVALID_STATUS',
+    })
+  })
+
+  it('正常系: 自動で確定しても、チェックと汚れ具合の記録は残ること', () => {
+    const reported = { ...completed, checked: [0, 1], dirtLevel: 2 }
+    expect(settle(reported, mission, NOW + HOUR + AUTO_APPROVE_AFTER_MS)).toMatchObject({
+      status: 'approved',
+      checked: [0, 1],
+      dirtLevel: 2,
+    })
   })
 })

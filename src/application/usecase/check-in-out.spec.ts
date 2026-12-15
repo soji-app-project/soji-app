@@ -4,6 +4,7 @@ import {
   FixedClock,
   InMemoryAssignmentRepository,
   InMemoryMissionRepository,
+  InMemoryPhotoRepository,
 } from '@/testing/in-memory'
 import { CancelAssignment } from './cancel-assignment'
 import { CheckIn } from './check-in'
@@ -27,10 +28,10 @@ describe('到着から確定までの流れ', () => {
     ])
     assignments = new InMemoryAssignmentRepository([buildAssignment()])
     checkIn = new CheckIn(missions, assignments, clock)
-    checkOut = new CheckOut(missions, assignments, clock)
+    checkOut = new CheckOut(missions, assignments, new InMemoryPhotoRepository(), clock)
     cancelAssignment = new CancelAssignment(missions, assignments, clock)
     review = new ReviewAssignment(missions, assignments, clock)
-    listMine = new ListMyAssignments(missions, assignments, clock)
+    listMine = new ListMyAssignments(missions, assignments, new InMemoryPhotoRepository(), clock)
   })
 
   it('正常系: 到着→退勤→15 分経過の順に進めた場合、一覧で確定になり保存もされること', async () => {

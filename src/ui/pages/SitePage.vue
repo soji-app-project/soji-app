@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import QRCode from 'qrcode'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { CrewMemberDto, SiteMissionDto } from '@/contract/api'
+import type { CrewMemberDto, RatingDto, SiteMissionDto } from '@/contract/api'
+import ReviewReport from '../components/ReviewReport.vue'
 import { partialPayYen, totalPayYen } from '@/domain/assignment'
 import { judgeMissionChange, judgeMissionClose } from '@/domain/mission'
 import { api, ApiError } from '../api/client'
@@ -74,13 +75,25 @@ const busyId = ref<string | null>(null)
 const askingPartialId = ref<string | null>(null)
 const reviewError = ref<{ id: string; message: string } | null>(null)
 
+// 承認のときに付ける評価（3 つともそろったときだけ送る）
+type RatingInput = { speed: number | null; care: number | null; skill: number | null }
+const ratings = reactive<Record<string, RatingInput>>({})
+const ratingOf = (id: string): RatingInput =>
+  ratings[id] ?? { speed: null, care: null, skill: null }
+function completeRating(id: string): RatingDto | null {
+  const { speed, care, skill } = ratingOf(id)
+  return speed !== null && care !== null && skill !== null ? { speed, care, skill } : null
+}
+
 async function review(id: string, decision: 'approve' | 'partial'): Promise<void> {
   if (busyId.value) return
   busyId.value = id
   reviewError.value = null
   try {
     await guarded(() =>
-      isCompany ? api.companyReview(id, decision) : api.review(siteKey, id, decision),
+      isCompany
+        ? api.companyReview(id, decision, completeRating(id))
+        : api.review(siteKey, id, decision, completeRating(id)),
     )
     askingPartialId.value = null
   } catch (e) {
@@ -321,6 +334,14 @@ onBeforeUnmount(() => clearInterval(timer))
                 </dd>
               </div>
             </dl>
+            <ReviewReport
+              :mission="row.mission"
+              :member="row.member"
+              :photo-base="isCompany ? '/api/company/photos' : '/api/site/photos'"
+              :site-key="isCompany ? undefined : siteKey"
+              :rating="ratingOf(row.member.assignment.id)"
+              @update:rating="(value) => (ratings[row.member.assignment.id] = value)"
+            />
             <p class="review__auto">
               あと 約
               {{ autoApproveIn(row.member) }}

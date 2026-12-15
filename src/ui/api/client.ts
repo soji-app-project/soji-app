@@ -6,6 +6,7 @@ import {
   demoAvailabilitySchema,
   favoriteResultSchema,
   missionResultSchema,
+  photoResultSchema,
   okSchema,
   venueListSchema,
   venueResultSchema,
@@ -17,10 +18,13 @@ import {
   type CompanyRegisterBody,
   type ErrorCode,
   type MissionDraftBody,
+  type RatingDto,
   type VenueBody,
   type MissionSearchQuery,
   type WorkOutcomeDto,
 } from '@/contract/api'
+
+import type { ShrunkImage } from '../lib/image'
 
 export class ApiError extends Error {
   constructor(readonly code: ErrorCode) {
@@ -73,18 +77,26 @@ export const api = {
   myAssignments: () => request(assignmentListSchema, '/assignments'),
   checkIn: (id: string, code: string) =>
     request(assignmentResultSchema, `/assignments/${seg(id)}/check-in`, post({ code })),
-  checkOut: (id: string, outcome: WorkOutcomeDto, transportClaimYen?: number) =>
+  checkOut: (
+    id: string,
+    outcome: WorkOutcomeDto,
+    report: { transportClaimYen?: number; checked?: number[]; dirtLevel?: number | null } = {},
+  ) =>
     request(
       assignmentResultSchema,
       `/assignments/${seg(id)}/check-out`,
-      post({ outcome, transportClaimYen }),
+      post({ outcome, ...report }),
     ),
+  addPhoto: (
+    id: string,
+    body: { kind: 'before' | 'after' | 'issue'; spot: number | null } & ShrunkImage,
+  ) => request(photoResultSchema, `/assignments/${seg(id)}/photos`, post(body)),
   setFavorite: (id: string, favorite: boolean) =>
     request(favoriteResultSchema, `/missions/${seg(id)}/favorite`, send('PUT', { favorite })),
   cancel: (id: string) => request(assignmentResultSchema, `/assignments/${seg(id)}/cancel`, post()),
-  review: (key: string, id: string, decision: 'approve' | 'partial') =>
+  review: (key: string, id: string, decision: 'approve' | 'partial', rating?: RatingDto | null) =>
     request(assignmentResultSchema, `/site/assignments/${seg(id)}/review`, {
-      ...post({ decision }),
+      ...post({ decision, rating }),
       headers: { 'content-type': 'application/json', 'x-site-key': key },
     }),
   // 企業の管理画面（ログイン中の印は Cookie で送られる）
@@ -104,8 +116,12 @@ export const api = {
   updateMission: (id: string, draft: MissionDraftBody) =>
     request(missionResultSchema, `/company/missions/${seg(id)}`, send('PUT', draft)),
   closeMission: (id: string) => request(okSchema, `/company/missions/${seg(id)}/close`, post()),
-  companyReview: (id: string, decision: 'approve' | 'partial') =>
-    request(assignmentResultSchema, `/company/assignments/${seg(id)}/review`, post({ decision })),
+  companyReview: (id: string, decision: 'approve' | 'partial', rating?: RatingDto | null) =>
+    request(
+      assignmentResultSchema,
+      `/company/assignments/${seg(id)}/review`,
+      post({ decision, rating }),
+    ),
   siteMissions: (key: string) =>
     request(siteMissionListSchema, '/site/missions', { headers: { 'x-site-key': key } }),
 }

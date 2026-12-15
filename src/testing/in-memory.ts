@@ -9,9 +9,11 @@ import type {
   CompanySessionRepository,
   FavoriteRepository,
   MissionRepository,
+  PhotoRepository,
   VenueRepository,
   WorkerRepository,
 } from '@/domain/repositories'
+import type { Photo } from '@/domain/report'
 import type { Venue } from '@/domain/venue'
 import type { Worker } from '@/domain/worker'
 
@@ -272,5 +274,54 @@ export class InMemoryFavoriteRepository implements FavoriteRepository {
         counts.set(mission, (counts.get(mission) ?? 0) + 1)
     }
     return counts
+  }
+}
+
+export class InMemoryPhotoRepository implements PhotoRepository {
+  readonly items = new Map<string, { photo: Photo; data: Uint8Array }>()
+
+  // 作業中かどうかは、応募のリポジトリを渡したときだけ確かめる
+  constructor(private readonly assignments?: InMemoryAssignmentRepository) {}
+
+  private isWorking(assignmentId: string): boolean {
+    return !this.assignments || this.assignments.items.get(assignmentId)?.status === 'working'
+  }
+
+  async putAtSpot(photo: Photo, data: Uint8Array): Promise<boolean> {
+    if (!this.isWorking(photo.assignmentId)) return false
+    for (const [id, { photo: old }] of this.items) {
+      if (
+        old.assignmentId === photo.assignmentId &&
+        old.kind === photo.kind &&
+        old.spot === photo.spot
+      )
+        this.items.delete(id)
+    }
+    this.items.set(photo.id, { photo, data })
+    return true
+  }
+
+  async addIssue(photo: Photo, data: Uint8Array, maxCount: number): Promise<boolean> {
+    if (!this.isWorking(photo.assignmentId)) return false
+    const issues = [...this.items.values()].filter(
+      (i) => i.photo.assignmentId === photo.assignmentId && i.photo.kind === 'issue',
+    )
+    if (issues.length >= maxCount) return false
+    this.items.set(photo.id, { photo, data })
+    return true
+  }
+
+  async listByAssignments(assignmentIds: string[]): Promise<Photo[]> {
+    return [...this.items.values()]
+      .map((item) => item.photo)
+      .filter((photo) => assignmentIds.includes(photo.assignmentId))
+  }
+
+  async findWithData(id: string): Promise<{ photo: Photo; data: Uint8Array } | null> {
+    return this.items.get(id) ?? null
+  }
+
+  async totalBytes(): Promise<number> {
+    return [...this.items.values()].reduce((sum, item) => sum + item.photo.bytes, 0)
   }
 }

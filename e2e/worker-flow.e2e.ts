@@ -87,10 +87,39 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
   await expect(page.getByText('働いた時間')).toBeVisible()
   await shot(page, '07-working')
 
+  // 報告がそろう前は、「すべてやり切った」を選べず、理由が出る
+  await page.getByRole('button', { name: /作業を終えて退勤する/ }).click()
+  await expect(page.getByText('完了チェックが、あと 3 項目')).toBeVisible()
+  await expect(page.getByText('作業前・作業後の写真が、あと 2 枚')).toBeVisible()
+  await expect(page.getByRole('button', { name: /すべてやり切った/ })).toHaveCount(0)
+  await shot(page, '41-checkout-blocked')
+  await page.getByRole('button', { name: '報告を続ける' }).click()
+
+  // 現場の報告: 作業前と作業後の写真を撮り、完了チェックを入れる
+  const report = page.getByRole('region', { name: '現場の報告' })
+  await expect(report.getByText('あと 2 枚')).toBeVisible()
+  await report
+    .getByLabel('801 号室のベッドの作業前の写真を撮る')
+    .setInputFiles('e2e/fixtures/before.jpg')
+  await expect(report.getByRole('img', { name: '801 号室のベッドの作業前' })).toBeVisible()
+  await report
+    .getByLabel('801 号室のベッドの作業後の写真を撮る')
+    .setInputFiles('e2e/fixtures/after.jpg')
+  await expect(report.getByText('そろいました')).toBeVisible()
+  await report.getByLabel('リネンを全室で交換した').check()
+  await report.getByLabel('水回りを拭き上げた').check()
+  await expect(report.getByText('あと 1 項目')).toBeVisible()
+  await report.getByRole('heading', { name: /写真/ }).first().scrollIntoViewIfNeeded()
+  await shot(page, '40-report-panel')
+  await report.getByLabel('掃除機をかけた').check()
+  await expect(report.getByText('すべて済み')).toBeVisible()
+
   // 退勤のときに「やり切った」か「途中で終える」かを選ぶ
   await page.getByRole('button', { name: /作業を終えて退勤する/ }).click()
   await expect(page.getByRole('dialog', { name: '作業はどこまで終わりましたか' })).toBeVisible()
   await expect(page.getByRole('button', { name: /途中で終える/ })).toBeVisible()
+  await page.getByText('ひどい', { exact: true }).click()
+  await expect(page.getByLabel('ひどい')).toBeChecked()
   await shot(page, '08-checkout-choice')
   await page.getByRole('button', { name: /すべてやり切った/ }).click()
   await expect(page.getByText('企業の確認を待っています')).toBeVisible()
@@ -104,6 +133,10 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
   await expect(page.getByText('¥0')).toBeVisible()
   await expect(page.getByText('ほかに承認待ち 1 件')).toBeVisible()
   await shot(page, '10-profile')
+  // 能力グラフは、評価が無いうちも経験と信頼を出す
+  await expect(page.getByRole('img', { name: /スピード 記録なし.*信頼 5.*経験 0.3/ })).toBeVisible()
+  await page.getByText('能力グラフ').scrollIntoViewIfNeeded()
+  await shot(page, '42-profile-radar')
 })
 
 test('途中で終えて退勤すると、働いた時間のぶんの額になる', async ({ page, browser }) => {

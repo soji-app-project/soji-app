@@ -1,6 +1,7 @@
 import type { Assignment, AssignmentStatus } from './assignment'
 import type { Company, CompanySession } from './company'
 import type { Mission } from './mission'
+import type { Photo } from './report'
 import type { Venue } from './venue'
 import type { Worker } from './worker'
 
@@ -63,6 +64,19 @@ export interface AssignmentRepository {
   transition(next: Assignment, from: AssignmentStatus): Promise<boolean>
   // 案件の終了後も見続ける必要がある応募（作業中・承認待ち）
   findUnsettled(): Promise<Assignment[]>
+}
+
+// 現場で撮った写真（記録と画像そのもの）
+// 足す 2 つの操作は、応募が作業中のままであることの確認と保存を分けずに行う（保存したら true）
+export interface PhotoRepository {
+  // 場所つきの写真を入れる。同じ応募・種類・場所の写真がすでにあれば、それを置き換える
+  putAtSpot(photo: Photo, data: Uint8Array): Promise<boolean>
+  // 報告用の写真を足す。報告用の写真がすでに maxCount 枚あれば足さない
+  addIssue(photo: Photo, data: Uint8Array, maxCount: number): Promise<boolean>
+  listByAssignments(assignmentIds: string[]): Promise<Photo[]>
+  findWithData(id: string): Promise<{ photo: Photo; data: Uint8Array } | null>
+  // 保存している写真の合計の大きさ
+  totalBytes(): Promise<number>
 }
 
 // ワーカーが案件に付けた「お気に入り」

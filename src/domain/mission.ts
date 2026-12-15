@@ -1,5 +1,6 @@
 import { distanceKm, isWithinBounds, type GeoBounds, type GeoPoint } from './geo'
 import { meetsRank, type Rank } from './rank'
+import { judgeReportPlan, type ReportPlanError } from './report'
 
 // 交通費の出し方。none: 出さない / flat: 一律の額 / capped: 実費を上限まで
 export const TRANSPORT_KINDS = ['none', 'flat', 'capped'] as const
@@ -38,6 +39,12 @@ export interface Mission {
   // 交通費の出し方と額（flat は一律の額、capped は実費の上限。none のときは 0）
   transportKind: TransportKind
   transportYen: number
+  // 完了チェックシートの項目（退勤までにワーカーがチェックする）
+  checklist: string[]
+  // 作業前と作業後の写真を撮る場所
+  photoSpots: string[]
+  // 清掃する範囲の広さ（平方メートル。分からなければ null。見積もりのための記録に使う）
+  floorAreaM2: number | null
   // 内容の版。企業が内容を変えるたびに 1 つ進む（応募した人が見ていた内容と同じかを確かめるのに使う）
   revision: number
 }
@@ -126,6 +133,9 @@ export interface MissionDraft {
   capacity: number
   transportKind: TransportKind
   transportYen: number
+  checklist: string[]
+  photoSpots: string[]
+  floorAreaM2: number | null
 }
 
 const MINUTE_MS = 60_000
@@ -142,6 +152,8 @@ export const MISSION_MIN_CAPACITY = 1
 export const MISSION_MAX_CAPACITY = 20
 // 交通費の額（一律の額・実費の上限）の上限
 export const MAX_TRANSPORT_YEN = 5000
+// 広さの上限（平方メートル）
+export const MAX_FLOOR_AREA_M2 = 100_000
 
 // その時間帯の案件に付けられる報酬の下限（1 円未満は切り上げ）
 export function minimumRewardYen(startsAt: number, endsAt: number): number {
@@ -154,6 +166,8 @@ export type MissionDraftError =
   | 'REWARD_BELOW_MINIMUM'
   | 'CAPACITY_OUT_OF_RANGE'
   | 'TRANSPORT_OUT_OF_RANGE'
+  | 'FLOOR_AREA_OUT_OF_RANGE'
+  | ReportPlanError
 
 // 登録・変更の内容が決まりに合っているか（合っていれば null）
 export function judgeMissionDraft(draft: MissionDraft, now: number): MissionDraftError | null {
@@ -170,7 +184,14 @@ export function judgeMissionDraft(draft: MissionDraft, now: number): MissionDraf
       ? draft.transportYen === 0
       : draft.transportYen >= 1 && draft.transportYen <= MAX_TRANSPORT_YEN
   if (!transportOk) return 'TRANSPORT_OUT_OF_RANGE'
-  return null
+  if (
+    draft.floorAreaM2 !== null &&
+    (!Number.isInteger(draft.floorAreaM2) ||
+      draft.floorAreaM2 < 1 ||
+      draft.floorAreaM2 > MAX_FLOOR_AREA_M2)
+  )
+    return 'FLOOR_AREA_OUT_OF_RANGE'
+  return judgeReportPlan(draft)
 }
 
 // 退勤のときに決まる交通費。一律ならその額、実費なら申告した額を上限まで

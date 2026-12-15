@@ -1,5 +1,7 @@
 import { isOpenForApplication, transportPayYen, type Mission } from './mission'
 import { meetsRank } from './rank'
+import { judgeDoneReport, normalizeChecked, type Photo, type ReportError } from './report'
+import { isValidRating, type Rating } from './skill'
 import { err, ok, type Result } from './result'
 import type { Worker } from './worker'
 
@@ -29,6 +31,12 @@ export interface Assignment {
   payYen: number | null
   // 支払う交通費（退勤のときに決まる。途中で終えても現場に来たぶんは変わらない）
   transportYen: number | null
+  // 退勤のときにチェックが入っていた、チェックシートの項目の番号（退勤前は null）
+  checked: number[] | null
+  // 現場の汚れ具合の申告（1: 軽い / 2: ふつう / 3: ひどい。申告が無ければ null）
+  dirtLevel: number | null
+  // 企業が承認のときに付けた評価（付けなければ null）
+  rating: Rating | null
   cancelledAt: number | null
   cancelKind: CancelKind | null
 }
@@ -87,6 +95,9 @@ export function createAssignment(input: {
     outcome: null,
     payYen: null,
     transportYen: null,
+    checked: null,
+    dirtLevel: null,
+    rating: null,
     cancelledAt: null,
     cancelKind: null,
   }
@@ -158,25 +169,54 @@ export function payYenFor(
   return outcome === 'done' ? mission.rewardYen : partialPayYen(mission, checkedInAt, checkedOutAt)
 }
 
-export type CheckOutError = 'INVALID_STATUS'
+export type CheckOutError = 'INVALID_STATUS' | ReportError
+
+export const DIRT_LEVELS = [1, 2, 3] as const
+
+// 退勤のときにワーカーが出す報告
+export interface CheckOutReport {
+  // 実費の交通費として申告する額（一律・なしの案件では使わない）
+  transportClaimYen?: number
+  // チェックを入れた項目の番号
+  checked?: number[]
+  // これまでに送った写真
+  photos?: Pick<Photo, 'kind' | 'spot'>[]
+  dirtLevel?: number | null
+}
 
 export function checkOut(
   assignment: Assignment,
   mission: Mission,
   outcome: WorkOutcome,
   now: number,
-  // 実費の交通費として申告する額（一律・なしの案件では使わない）
-  transportClaimYen = 0,
+  report: CheckOutReport = {},
 ): Result<Assignment, CheckOutError> {
   if (assignment.status !== 'working' || assignment.checkedInAt === null)
     return err('INVALID_STATUS')
+  const checked = normalizeChecked(mission.checklist.length, report.checked ?? [])
+  // 「すべてやり切った」は、チェックシートと写真がそろっているときだけ申告できる
+  if (outcome === 'done') {
+    const problem = judgeDoneReport({
+      checklist: mission.checklist,
+      photoSpots: mission.photoSpots,
+      checked,
+      photos: report.photos ?? [],
+    })
+    if (problem) return err(problem)
+  }
+  const dirtLevel = report.dirtLevel ?? null
   return ok({
     ...assignment,
     status: 'completed',
     checkedOutAt: now,
     outcome,
     payYen: payYenFor(outcome, mission, assignment.checkedInAt, now),
-    transportYen: transportPayYen(mission, transportClaimYen),
+    transportYen: transportPayYen(mission, report.transportClaimYen ?? 0),
+    checked,
+    dirtLevel:
+      dirtLevel !== null && (DIRT_LEVELS as readonly number[]).includes(dirtLevel)
+        ? dirtLevel
+        : null,
   })
 }
 
@@ -189,9 +229,24 @@ export function autoApprovalDueAt(assignment: Assignment): number | null {
 export type ReviewError = 'INVALID_STATUS'
 
 // 企業が内容を認めて確定する
-export function approve(assignment: Assignment, now: number): Result<Assignment, ReviewError> {
+// （評価は付けても付けなくてもよい。1〜5 の整数でない評価は付けない）
+export function approve(
+  assignment: Assignment,
+  now: number,
+  rating: Rating | null = null,
+): Result<Assignment, ReviewError> {
   if (assignment.status !== 'completed') return err('INVALID_STATUS')
-  return ok({ ...assignment, status: 'approved', approvedAt: now })
+  return ok({
+    ...assignment,
+    status: 'approved',
+    approvedAt: now,
+    rating: rating && isValidRating(rating) ? rating : null,
+  })
+}
+
+// 写真を送れるのは、到着してから退勤するまで
+export function canAddPhoto(assignment: Pick<Assignment, 'status'>): boolean {
+  return assignment.status === 'working'
 }
 
 // 企業が「作業が終わっていない」と判断して、働いた時間のぶんの額で確定する
@@ -199,6 +254,7 @@ export function approveAsPartial(
   assignment: Assignment,
   mission: Mission,
   now: number,
+  rating: Rating | null = null,
 ): Result<Assignment, ReviewError> {
   if (
     assignment.status !== 'completed' ||
@@ -212,6 +268,7 @@ export function approveAsPartial(
     approvedAt: now,
     outcome: 'partial',
     payYen: partialPayYen(mission, assignment.checkedInAt, assignment.checkedOutAt),
+    rating: rating && isValidRating(rating) ? rating : null,
   })
 }
 

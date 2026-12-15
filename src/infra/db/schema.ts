@@ -1,4 +1,5 @@
 import {
+  blob,
   index,
   integer,
   primaryKey,
@@ -40,6 +41,10 @@ export const missions = sqliteTable(
     revision: integer('revision').notNull().default(0),
     transportKind: text('transport_kind').notNull().default('none'),
     transportYen: integer('transport_yen').notNull().default(0),
+    // 文字列の配列を JSON で持つ
+    checklistJson: text('checklist_json').notNull().default('[]'),
+    photoSpotsJson: text('photo_spots_json').notNull().default('[]'),
+    floorAreaM2: integer('floor_area_m2'),
   },
   (t) => [
     index('missions_ends_at_idx').on(t.endsAt),
@@ -112,6 +117,12 @@ export const assignments = sqliteTable(
     outcome: text('outcome'),
     payYen: integer('pay_yen'),
     transportYen: integer('transport_yen'),
+    // 数の配列を JSON で持つ
+    checkedJson: text('checked_json'),
+    dirtLevel: integer('dirt_level'),
+    ratingSpeed: integer('rating_speed'),
+    ratingCare: integer('rating_care'),
+    ratingSkill: integer('rating_skill'),
     cancelledAt: integer('cancelled_at'),
     cancelKind: text('cancel_kind'),
   },
@@ -136,5 +147,26 @@ export const missionFavorites = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.workerId, t.missionId] }),
     index('mission_favorites_mission_idx').on(t.missionId),
+  ],
+)
+
+export const assignmentPhotos = sqliteTable(
+  'assignment_photos',
+  {
+    id: text('id').primaryKey(),
+    assignmentId: text('assignment_id')
+      .notNull()
+      .references(() => assignments.id),
+    kind: text('kind').notNull(),
+    spot: integer('spot'),
+    contentType: text('content_type').notNull(),
+    bytes: integer('bytes').notNull(),
+    data: blob('data', { mode: 'buffer' }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('assignment_photos_assignment_idx').on(t.assignmentId),
+    // 場所ごとに作業前・作業後は 1 枚ずつ（報告用は spot が NULL なので重ならない）
+    uniqueIndex('assignment_photos_spot_uq').on(t.assignmentId, t.kind, t.spot),
   ],
 )

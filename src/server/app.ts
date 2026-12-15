@@ -1,11 +1,13 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import {
   applyBodySchema,
   companyLoginBodySchema,
   companyRegisterBodySchema,
   favoriteBodySchema,
+  photoBodySchema,
   missionCreateBodySchema,
   missionDraftBodySchema,
   venueBodySchema,
@@ -23,6 +25,7 @@ import {
 import type { GeoBounds, GeoPoint } from '@/domain/geo'
 import type { SignedIn } from '@/application/usecase/company-account'
 import type { Company } from '@/domain/company'
+import type { Photo } from '@/domain/report'
 import type { Worker } from '@/domain/worker'
 import { createContainer, type Container } from './container'
 import type { Env } from './env'
@@ -30,6 +33,7 @@ import {
   toAssignmentDto,
   toCompanyDto,
   toMissionDto,
+  toPhotoDto,
   toSiteMissionDto,
   toVenueDto,
 } from './presenter'
@@ -81,8 +85,25 @@ const STATUS_BY_ERROR: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500
   CAPACITY_OUT_OF_RANGE: 400,
   TRANSPORT_OUT_OF_RANGE: 400,
   DEMO_LIMIT: 409,
+  FLOOR_AREA_OUT_OF_RANGE: 400,
+  CHECKLIST_OUT_OF_RANGE: 400,
+  PHOTO_SPOTS_OUT_OF_RANGE: 400,
+  CHECKLIST_INCOMPLETE: 409,
+  PHOTOS_MISSING: 409,
+  PHOTO_TOO_LARGE: 400,
+  PHOTO_TYPE_UNSUPPORTED: 400,
+  TOO_MANY_PHOTOS: 409,
+  PHOTO_STORAGE_FULL: 409,
   CHANGED: 409,
   INTERNAL: 500,
+}
+
+function fromBase64(text: string): Uint8Array | null {
+  try {
+    return Uint8Array.from(atob(text), (ch) => ch.charCodeAt(0))
+  } catch {
+    return null
+  }
 }
 
 export function createApp() {
@@ -93,6 +114,19 @@ export function createApp() {
       status: STATUS_BY_ERROR[code],
       headers: { 'content-type': 'application/json' },
     })
+
+  // 写真は、見てよい人にだけ返す。ブラウザに種類を推測させず、ほかの場所に保存もさせない
+  const servePhoto = (found: { photo: Photo; data: Uint8Array } | null): Response => {
+    if (!found) return fail('NOT_FOUND')
+    return new Response(new Uint8Array(found.data), {
+      headers: {
+        'content-type': found.photo.contentType,
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; sandbox",
+        'cache-control': 'private, max-age=3600',
+      },
+    })
+  }
 
   app.onError((error) => {
     console.error(error)
@@ -212,10 +246,11 @@ export function createApp() {
   app.get('/assignments', async (c) => {
     const mine = await c.get('container').listMyAssignments.execute(c.get('worker').id)
     const assignments: AssignmentWithMissionDto[] = mine.map(
-      ({ assignment, mission, appliedCount, cancelKindNow }) => ({
+      ({ assignment, mission, appliedCount, cancelKindNow, photos }) => ({
         assignment: toAssignmentDto(assignment),
         mission: toMissionDto(mission, appliedCount),
         cancelKindNow,
+        photos: photos.map(toPhotoDto),
       }),
     )
     return c.json({ assignments })
@@ -244,10 +279,44 @@ export function createApp() {
         assignmentId: c.req.param('id'),
         outcome: c.req.valid('json').outcome,
         transportClaimYen: c.req.valid('json').transportClaimYen,
+        checked: c.req.valid('json').checked,
+        dirtLevel: c.req.valid('json').dirtLevel,
       })
       if (!result.ok) return fail(result.error)
       return c.json({ assignment: toAssignmentDto(result.value) })
     },
+  )
+
+  // 現場で撮った写真を送る（作業中だけ）
+  app.post(
+    '/assignments/:id/photos',
+    // 大きすぎる本文は、読み込む前に断る
+    bodyLimit({ maxSize: 1_000_000, onError: () => fail('PHOTO_TOO_LARGE') }),
+    zValidator('json', photoBodySchema, (r) => (r.success ? undefined : fail('BAD_REQUEST'))),
+    async (c) => {
+      const body = c.req.valid('json')
+      const data = fromBase64(body.dataBase64)
+      if (!data) return fail('BAD_REQUEST')
+      const result = await c.get('container').addPhoto.execute({
+        workerId: c.get('worker').id,
+        assignmentId: c.req.param('id'),
+        kind: body.kind,
+        spot: body.spot,
+        contentType: body.contentType,
+        data,
+      })
+      if (!result.ok) return fail(result.error)
+      return c.json({ photo: toPhotoDto(result.value) }, 201)
+    },
+  )
+
+  // 自分が撮った写真を見る
+  app.get('/assignments/:id/photos/:photoId', async (c) =>
+    servePhoto(
+      await c.get('container').getPhoto.execute(c.req.param('photoId'), {
+        workerId: c.get('worker').id,
+      }),
+    ),
   )
 
   app.post('/assignments/:id/cancel', async (c) => {
@@ -276,6 +345,12 @@ export function createApp() {
     return c.json({ missions })
   })
 
+  app.get('/site/photos/:photoId', async (c) =>
+    servePhoto(
+      await c.get('container').getPhoto.execute(c.req.param('photoId'), { companyId: null }),
+    ),
+  )
+
   // 企業が退勤後の作業を確かめて確定する
   app.post(
     '/site/assignments/:id/review',
@@ -284,6 +359,7 @@ export function createApp() {
       const result = await c.get('container').reviewAssignment.execute({
         assignmentId: c.req.param('id'),
         decision: c.req.valid('json').decision,
+        rating: c.req.valid('json').rating,
         companyId: null,
       })
       if (!result.ok) return fail(result.error)
@@ -368,6 +444,7 @@ export function createApp() {
     '/company/missions',
     '/company/missions/*',
     '/company/assignments/*',
+    '/company/photos/*',
   ]) {
     app.use(path, requireCompany)
   }
@@ -429,6 +506,14 @@ export function createApp() {
     return c.json({ ok: true })
   })
 
+  app.get('/company/photos/:photoId', async (c) =>
+    servePhoto(
+      await c.get('container').getPhoto.execute(c.req.param('photoId'), {
+        companyId: c.get('company').id,
+      }),
+    ),
+  )
+
   app.post(
     '/company/assignments/:id/review',
     zValidator('json', reviewBodySchema, badRequest),
@@ -436,6 +521,7 @@ export function createApp() {
       const result = await c.get('container').reviewAssignment.execute({
         assignmentId: c.req.param('id'),
         decision: c.req.valid('json').decision,
+        rating: c.req.valid('json').rating,
         companyId: c.get('company').id,
       })
       if (!result.ok) return fail(result.error)

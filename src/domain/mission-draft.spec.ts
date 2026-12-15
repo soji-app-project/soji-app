@@ -6,6 +6,7 @@ import {
   judgeMissionClose,
   judgeMissionDraft,
   minimumRewardYen,
+  MAX_FLOOR_AREA_M2,
   MAX_TRANSPORT_YEN,
   MIN_HOURLY_YEN,
   MISSION_LEAD_MS,
@@ -26,6 +27,9 @@ const draft = (overrides: Partial<MissionDraft> = {}): MissionDraft => ({
   capacity: 2,
   transportKind: 'none',
   transportYen: 0,
+  checklist: [],
+  photoSpots: [],
+  floorAreaM2: null,
   ...overrides,
 })
 
@@ -113,6 +117,24 @@ describe('judgeMissionDraft（交通費）', () => {
         NOW,
       ),
     ).toBe('REWARD_BELOW_MINIMUM')
+  })
+})
+
+describe('judgeMissionDraft（広さ・報告）', () => {
+  it('境界値: 広さが空・1・上限ちょうどの場合、決まりに合うこと', () => {
+    expect(judgeMissionDraft(draft({ floorAreaM2: null }), NOW)).toBeNull()
+    expect(judgeMissionDraft(draft({ floorAreaM2: 1 }), NOW)).toBeNull()
+    expect(judgeMissionDraft(draft({ floorAreaM2: MAX_FLOOR_AREA_M2 }), NOW)).toBeNull()
+  })
+
+  it('異常系: 広さが 0・上限を 1 超える・小数の場合、FLOOR_AREA_OUT_OF_RANGE になること', () => {
+    for (const floorAreaM2 of [0, MAX_FLOOR_AREA_M2 + 1, 1.5])
+      expect(judgeMissionDraft(draft({ floorAreaM2 }), NOW)).toBe('FLOOR_AREA_OUT_OF_RANGE')
+  })
+
+  it('異常系: チェックシートが 21 項目の場合、CHECKLIST_OUT_OF_RANGE になること', () => {
+    const checklist = Array.from({ length: 21 }, (_, i) => `項目 ${i}`)
+    expect(judgeMissionDraft(draft({ checklist }), NOW)).toBe('CHECKLIST_OUT_OF_RANGE')
   })
 })
 

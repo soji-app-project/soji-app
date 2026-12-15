@@ -84,6 +84,21 @@
   resize: vertical;
 }
 
+.theme-site textarea.field__input--list {
+  min-height: 220px;
+}
+
+/* 数の欄の小さな増減の矢印は、押し間違えやすいので出さない */
+.theme-site input[type='number'].field__input {
+  appearance: textfield;
+}
+
+.theme-site input[type='number'].field__input::-webkit-inner-spin-button,
+.theme-site input[type='number'].field__input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
 .theme-site .field__input:focus-visible {
   border-color: var(--accent);
 }

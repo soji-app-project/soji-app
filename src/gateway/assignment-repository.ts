@@ -26,9 +26,36 @@ function oneOf<T extends string>(
   return value as T
 }
 
-function toAssignment(row: Row): Assignment {
+// JSON で持った番号の配列を読む（形が違えば空として扱う）
+function toNumbers(json: string): number[] {
+  try {
+    const value: unknown = JSON.parse(json)
+    return Array.isArray(value) ? value.filter((v): v is number => typeof v === 'number') : []
+  } catch {
+    return []
+  }
+}
+
+function toRowValues(assignment: Assignment): typeof assignments.$inferInsert {
+  const { checked, rating, ...rest } = assignment
   return {
-    ...row,
+    ...rest,
+    checkedJson: checked === null ? null : JSON.stringify(checked),
+    ratingSpeed: rating?.speed ?? null,
+    ratingCare: rating?.care ?? null,
+    ratingSkill: rating?.skill ?? null,
+  }
+}
+
+function toAssignment(row: Row): Assignment {
+  const { checkedJson, ratingSpeed, ratingCare, ratingSkill, ...rest } = row
+  return {
+    ...rest,
+    checked: checkedJson === null ? null : toNumbers(checkedJson),
+    rating:
+      ratingSpeed !== null && ratingCare !== null && ratingSkill !== null
+        ? { speed: ratingSpeed, care: ratingCare, skill: ratingSkill }
+        : null,
     status: oneOf<AssignmentStatus>(row.status, STATUSES, 'status'),
     outcome:
       row.outcome === null ? null : oneOf<WorkOutcome>(row.outcome, ['done', 'partial'], 'outcome'),
@@ -113,7 +140,7 @@ export class D1AssignmentRepository implements AssignmentRepository {
   }
 
   async transition(next: Assignment, from: AssignmentStatus): Promise<boolean> {
-    const { id, ...rest } = next
+    const { id, ...rest } = toRowValues(next)
     const result = await this.db
       .update(assignments)
       .set(rest)

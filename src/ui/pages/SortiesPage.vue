@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { AssignmentWithMissionDto, WorkOutcomeDto } from '@/contract/api'
 import { partialPayYen, totalPayYen } from '@/domain/assignment'
 import { transportPayYen } from '@/domain/mission'
+import { missingSpots, normalizeChecked } from '@/domain/report'
 import { api, ApiError } from '../api/client'
 import ChoiceSheet from '../components/ChoiceSheet.vue'
 import HudPanel from '../components/HudPanel.vue'
@@ -11,6 +12,7 @@ import NextLink from '../components/NextLink.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PayReveal from '../components/PayReveal.vue'
 import PrimaryButton from '../components/PrimaryButton.vue'
+import ReportPanel from '../components/ReportPanel.vue'
 import QrScanner from '../components/QrScanner.vue'
 import StateBlock from '../components/StateBlock.vue'
 import StatusSteps from '../components/StatusSteps.vue'
@@ -71,6 +73,7 @@ function closeScanner(): void {
 function openLeaving(id: string): void {
   sheetError.value = null
   transportClaim.value = ''
+  dirtLevel.value = null
   leavingId.value = id
 }
 
@@ -114,6 +117,47 @@ async function submit(target: typeof leavingId, action: (id: string) => Promise<
   busyId.value = null
 }
 
+// チェックシートに入れたチェック（退勤まで端末に持つ。読み込み直しても消えないように保存する）
+const CHECKED_KEY = 'soji.checked'
+function loadChecked(): Record<string, number[]> {
+  // 保存した値が壊れていても、画面は開けるようにする
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(CHECKED_KEY) ?? '{}')
+    if (typeof value !== 'object' || value === null) return {}
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        ([, v]) => Array.isArray(v) && v.every((n) => typeof n === 'number'),
+      ),
+    ) as Record<string, number[]>
+  } catch {
+    return {}
+  }
+}
+const checkedById = ref<Record<string, number[]>>(loadChecked())
+function setChecked(id: string, checked: number[] | null): void {
+  const { [id]: _removed, ...rest } = checkedById.value
+  checkedById.value = checked === null ? rest : { ...rest, [id]: checked }
+  localStorage.setItem(CHECKED_KEY, JSON.stringify(checkedById.value))
+}
+// 現場の汚れ具合の申告（選ばなくてもよい）
+const dirtLevel = ref<number | null>(null)
+// 「すべてやり切った」を選べない理由（足りないものをすべて、数つきで並べる。選べるときは空）
+const doneBlocked = computed(() => {
+  const item = leaving.value
+  if (!item) return []
+  const { checklist, photoSpots } = item.mission
+  const checksLeft =
+    checklist.length -
+    normalizeChecked(checklist.length, checkedById.value[item.assignment.id] ?? []).length
+  const photosLeft =
+    missingSpots(photoSpots.length, item.photos, 'before').length +
+    missingSpots(photoSpots.length, item.photos, 'after').length
+  return [
+    ...(checksLeft > 0 ? [`完了チェックが、あと ${checksLeft} 項目`] : []),
+    ...(photosLeft > 0 ? [`作業前・作業後の写真が、あと ${photosLeft} 枚`] : []),
+  ]
+})
+
 // 実費の交通費として申告する額（交通費が「実費・上限あり」の案件だけで入力する）
 const transportClaim = ref('')
 const claimsTransport = computed(() => leaving.value?.mission.transportKind === 'capped')
@@ -126,11 +170,23 @@ const transportPaid = computed(() =>
   leaving.value ? transportPayYen(leaving.value.mission, transportClaimYen.value) : 0,
 )
 
+const DIRT_OPTIONS = [
+  { value: 1, label: '軽い' },
+  { value: 2, label: 'ふつう' },
+  { value: 3, label: 'ひどい' },
+]
+
 const checkOut = (outcome: WorkOutcomeDto) =>
-  submit(leavingId, (id) =>
-    // 送る額は、上限までに丸めた額（桁を打ち間違えても退勤できるように）
-    api.checkOut(id, outcome, claimsTransport.value ? transportPaid.value : undefined),
-  )
+  submit(leavingId, async (id) => {
+    await api.checkOut(id, outcome, {
+      // 送る額は、上限までに丸めた額（桁を打ち間違えても退勤できるように）
+      transportClaimYen: claimsTransport.value ? transportPaid.value : undefined,
+      checked: checkedById.value[id] ?? [],
+      dirtLevel: dirtLevel.value,
+    })
+    // 退勤できたら、端末に持っていたチェックは消す
+    setChecked(id, null)
+  })
 const cancel = () => submit(cancellingId, (id) => api.cancel(id))
 
 // 自動確定の時刻を過ぎた承認待ちがあるあいだは、15 秒おきに読み直して確定の表示に変える
@@ -263,6 +319,14 @@ onMounted(async () => {
               :checked-in-at="item.assignment.checkedInAt"
               :now="now"
             />
+            <ReportPanel
+              :assignment-id="item.assignment.id"
+              :mission="item.mission"
+              :photos="item.photos"
+              :checked="checkedById[item.assignment.id] ?? []"
+              @update:checked="(value) => setChecked(item.assignment.id, value)"
+              @uploaded="list.run()"
+            />
             <PrimaryButton @click="openLeaving(item.assignment.id)">
               作業を終えて退勤する
             </PrimaryButton>
@@ -336,14 +400,45 @@ onMounted(async () => {
       交通費
       {{ formatYen(leaving.mission.transportYen) }} は、どちらを選んでも報酬とは別に支払われます。
     </p>
-    <PrimaryButton
-      :busy="busyId !== null"
-      :sub="`報酬 ${formatYen(leaving.mission.rewardYen)}`"
-      @click="checkOut('done')"
-    >
-      すべてやり切った
-    </PrimaryButton>
-    <p class="sheet__note">予定より早く終わっても、報酬は全額です。企業が作業を確認します。</p>
+    <fieldset class="dirt">
+      <legend class="claim__label">現場の汚れ具合（任意）</legend>
+      <label
+        v-for="level in DIRT_OPTIONS"
+        :key="level.value"
+        class="dirt__option cut-line"
+        :class="dirtLevel === level.value ? 'cut-line--on' : 'cut-line--quiet'"
+      >
+        <input
+          v-model="dirtLevel"
+          class="dirt__input"
+          type="radio"
+          name="dirt"
+          :value="level.value"
+        />
+        <span>{{ level.label }}</span>
+      </label>
+    </fieldset>
+    <!-- やり切ったと申告できないときは、押せないボタンを置かず、理由と次にできることを出す -->
+    <template v-if="doneBlocked.length > 0">
+      <div class="sheet__blocked">
+        <p class="sheet__blocked-title">「すべてやり切った」を選ぶには、報告が足りません</p>
+        <ul class="sheet__blocked-list">
+          <li v-for="reason in doneBlocked" :key="reason">{{ reason }}</li>
+        </ul>
+      </div>
+      <PrimaryButton @click="leavingId = null">報告を続ける</PrimaryButton>
+      <p class="sheet__note">作業が残っていて報告をそろえられない場合は、下を選んでください。</p>
+    </template>
+    <template v-else>
+      <PrimaryButton
+        :busy="busyId !== null"
+        :sub="`報酬 ${formatYen(leaving.mission.rewardYen)}`"
+        @click="checkOut('done')"
+      >
+        すべてやり切った
+      </PrimaryButton>
+      <p class="sheet__note">予定より早く終わっても、報酬は全額です。企業が作業を確認します。</p>
+    </template>
     <button
       type="button"
       class="sheet__second cut-line cut-line--quiet"
@@ -382,6 +477,61 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.dirt {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+
+.dirt legend {
+  margin-bottom: var(--space-1);
+}
+
+.dirt__option {
+  --cut: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.dirt__option:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -7px;
+}
+
+/* 選ぶ操作は枠全体で受ける（丸い印は出さない） */
+.dirt__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.sheet__blocked-list {
+  margin-top: var(--space-1);
+  padding-left: 1.2em;
+  list-style: square;
+}
+
+.sheet__blocked {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 2px solid var(--line-strong);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.sheet__blocked-title {
+  font-weight: 700;
+}
+
 .claim {
   display: flex;
   flex-direction: column;

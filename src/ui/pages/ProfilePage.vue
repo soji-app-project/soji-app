@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { api } from '../api/client'
 import HudPanel from '../components/HudPanel.vue'
 import PageHeader from '../components/PageHeader.vue'
+import RadarChart from '../components/RadarChart.vue'
 import RankBadge from '../components/RankBadge.vue'
 import RankScale from '../components/RankScale.vue'
 import StateBlock from '../components/StateBlock.vue'
@@ -10,6 +11,18 @@ import { useAsync } from '../composables/use-async'
 import { formatYen } from '../lib/format'
 
 const me = useAsync(() => api.me())
+// 能力グラフの軸（上から時計回り）
+const axes = computed(() => {
+  const skill = me.data.value?.skill
+  if (!skill) return []
+  return [
+    { label: 'スピード', value: skill.speed },
+    { label: '丁寧さ', value: skill.care },
+    { label: '専門性', value: skill.skill },
+    { label: '信頼', value: skill.trust },
+    { label: '経験', value: skill.experience },
+  ]
+})
 onMounted(() => void me.run())
 </script>
 
@@ -38,6 +51,19 @@ onMounted(() => void me.run())
       <RankScale :own="me.data.value.rank" />
       <p class="reach__note">
         必要なランクが {{ me.data.value.rank }} までのミッションに出撃できます。
+      </p>
+    </HudPanel>
+
+    <HudPanel class="ability">
+      <p class="reach__title">能力グラフ</p>
+      <RadarChart :axes="axes" :max="5" />
+      <p class="reach__note">
+        {{
+          me.data.value.skill.ratedCount > 0
+            ? `スピード・丁寧さ・専門性は、企業が承認のときに付けた評価（${me.data.value.skill.ratedCount} 件）の平均です。`
+            : 'スピード・丁寧さ・専門性は、企業が承認のときに付ける評価の平均です。まだ評価はありません。'
+        }}
+        信頼は約束を守った割合、経験は終えた件数（20 件で満点）です。
       </p>
     </HudPanel>
 
@@ -86,6 +112,10 @@ onMounted(() => void me.run())
 </template>
 
 <style scoped>
+.ability {
+  margin-top: var(--space-3);
+}
+
 .stats__note {
   font-size: 13px;
   font-weight: 700;

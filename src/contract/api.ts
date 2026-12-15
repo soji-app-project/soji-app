@@ -31,6 +31,11 @@ export const missionSchema = z.object({
   // 交通費の出し方と額（flat は一律の額、capped は実費の上限）
   transportKind: transportKindSchema,
   transportYen: z.number(),
+  // 完了チェックシートの項目と、作業前・作業後の写真を撮る場所
+  checklist: z.array(z.string()),
+  photoSpots: z.array(z.string()),
+  // 清掃する範囲の広さ（平方メートル）
+  floorAreaM2: z.number().nullable(),
 })
 export type MissionDto = z.infer<typeof missionSchema>
 
@@ -46,6 +51,30 @@ export const workOutcomeSchema = z.enum(['done', 'partial'])
 export type WorkOutcomeDto = z.infer<typeof workOutcomeSchema>
 export const cancelKindSchema = z.enum(['free', 'late'])
 
+export const ratingSchema = z.object({
+  speed: z.number().int().min(1).max(5),
+  care: z.number().int().min(1).max(5),
+  skill: z.number().int().min(1).max(5),
+})
+export type RatingDto = z.infer<typeof ratingSchema>
+
+export const photoKindSchema = z.enum(['before', 'after', 'issue'])
+export const photoSchema = z.object({
+  id: z.string(),
+  kind: photoKindSchema,
+  spot: z.number().nullable(),
+  createdAt: z.number(),
+})
+export type PhotoDto = z.infer<typeof photoSchema>
+export const photoResultSchema = z.object({ photo: photoSchema })
+// 画像は base64 で送る（上限はドメインの MAX_PHOTO_BYTES。base64 は 4/3 倍になる）
+export const photoBodySchema = z.object({
+  kind: photoKindSchema,
+  spot: z.number().int().min(0).max(50).nullable(),
+  contentType: z.string().max(40),
+  dataBase64: z.string().min(1).max(900_000),
+})
+
 export const assignmentSchema = z.object({
   id: z.string(),
   missionId: z.string(),
@@ -58,6 +87,10 @@ export const assignmentSchema = z.object({
   outcome: workOutcomeSchema.nullable(),
   payYen: z.number().nullable(),
   transportYen: z.number().nullable(),
+  // 退勤のときにチェックが入っていた項目の番号
+  checked: z.array(z.number()).nullable(),
+  dirtLevel: z.number().nullable(),
+  rating: ratingSchema.nullable(),
   cancelKind: cancelKindSchema.nullable(),
 })
 export type AssignmentDto = z.infer<typeof assignmentSchema>
@@ -82,6 +115,15 @@ export const workerSchema = z.object({
   noShowCount: z.number(),
   confirmedRewardYen: z.number(),
   confirmedTransportYen: z.number(),
+  // 能力グラフ（各軸 0〜5。まだ材料が無い軸は null）
+  skill: z.object({
+    speed: z.number().nullable(),
+    care: z.number().nullable(),
+    skill: z.number().nullable(),
+    trust: z.number().nullable(),
+    experience: z.number(),
+    ratedCount: z.number(),
+  }),
 })
 export type WorkerDto = z.infer<typeof workerSchema>
 
@@ -129,6 +171,7 @@ export const assignmentWithMissionSchema = z.object({
   mission: missionSchema,
   // いま取り消すとどの扱いになるか（取り消せないときは null）
   cancelKindNow: cancelKindSchema.nullable(),
+  photos: z.array(photoSchema),
 })
 export type AssignmentWithMissionDto = z.infer<typeof assignmentWithMissionSchema>
 
@@ -142,13 +185,22 @@ export const checkOutBodySchema = z.object({
   outcome: workOutcomeSchema,
   // 実費の交通費として申告する額（交通費が「実費・上限あり」の案件だけで使う）
   transportClaimYen: z.number().int().min(0).max(100_000).optional(),
+  // チェックを入れた、チェックシートの項目の番号
+  checked: z.array(z.number().int().min(0).max(50)).max(50).optional(),
+  // 現場の汚れ具合（1: 軽い / 2: ふつう / 3: ひどい）
+  dirtLevel: z.number().int().min(1).max(3).nullable().optional(),
 })
-export const reviewBodySchema = z.object({ decision: z.enum(['approve', 'partial']) })
+export const reviewBodySchema = z.object({
+  decision: z.enum(['approve', 'partial']),
+  // 承認のときに付ける評価（付けなくてもよい）
+  rating: ratingSchema.nullable().optional(),
+})
 
 export const crewMemberSchema = z.object({
   assignment: assignmentSchema,
   workerName: z.string(),
   workerRank: rankSchema,
+  photos: z.array(photoSchema),
 })
 export type CrewMemberDto = z.infer<typeof crewMemberSchema>
 
@@ -212,6 +264,10 @@ export const missionDraftBodySchema = z.object({
   capacity: z.number().int().min(1).max(20),
   transportKind: transportKindSchema,
   transportYen: z.number().int().min(0).max(100_000),
+  // 1 行が 1 項目（数と長さの決まりはドメインで判定する）
+  checklist: z.array(z.string().max(200)).max(100),
+  photoSpots: z.array(z.string().max(200)).max(100),
+  floorAreaM2: z.number().int().nullable(),
 })
 export type MissionDraftBody = z.infer<typeof missionDraftBodySchema>
 export const missionCreateBodySchema = missionDraftBodySchema.extend({ venueId: z.string().min(1) })
@@ -243,6 +299,15 @@ export const errorCodeSchema = z.enum([
   'CAPACITY_OUT_OF_RANGE',
   'TRANSPORT_OUT_OF_RANGE',
   'DEMO_LIMIT',
+  'FLOOR_AREA_OUT_OF_RANGE',
+  'CHECKLIST_OUT_OF_RANGE',
+  'PHOTO_SPOTS_OUT_OF_RANGE',
+  'CHECKLIST_INCOMPLETE',
+  'PHOTOS_MISSING',
+  'PHOTO_TOO_LARGE',
+  'PHOTO_TYPE_UNSUPPORTED',
+  'TOO_MANY_PHOTOS',
+  'PHOTO_STORAGE_FULL',
   'CHANGED',
   'INTERNAL',
 ])

@@ -36,6 +36,9 @@ const draft: MissionDraft = {
   capacity: 2,
   transportKind: 'none',
   transportYen: 0,
+  checklist: [],
+  photoSpots: [],
+  floorAreaM2: null,
 }
 
 describe('CreateMission（見本の企業）', () => {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import {
   assignmentResultSchema,
@@ -21,6 +22,18 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
   )
   const code = site.missions.find((m) => m.id === soon?.id)?.checkinCode
   await page.request.post(`/api/assignments/${assignment.id}/check-in`, { data: { code } })
+  // 作業前と作業後の写真を送る
+  for (const kind of ['before', 'after'] as const) {
+    const sent = await page.request.post(`/api/assignments/${assignment.id}/photos`, {
+      data: {
+        kind,
+        spot: 0,
+        contentType: 'image/jpeg',
+        dataBase64: readFileSync(`e2e/fixtures/${kind}.jpg`).toString('base64'),
+      },
+    })
+    expect(sent.status()).toBe(201)
+  }
 
   const me = workerSchema.parse(await (await page.request.get('/api/me')).json())
   // ほかのテストのワーカーも並ぶので、自分のワーカーの行・カードに絞って確かめる
@@ -32,13 +45,22 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
   await shot(page, '20-site-status')
 
   await page.request.post(`/api/assignments/${assignment.id}/check-out`, {
-    data: { outcome: 'done' },
+    data: { outcome: 'done', checked: [0, 1, 2], dirtLevel: 3 },
   })
   await page.reload()
   await expect(page.getByRole('heading', { name: '作業の確認をお願いします' })).toBeVisible()
   const card = mine.filter({ hasText: '本人の申告' })
   await expect(card.getByText('すべて終わった', { exact: true })).toBeVisible()
   await shot(page, '21-site-review')
+  // 現場の報告（チェックシート・写真・汚れ具合）を見て、評価を付ける
+  await expect(card.getByText('完了チェックシート（3 / 3 項目）')).toBeVisible()
+  await expect(card.getByRole('img', { name: '801 号室のベッドの作業後' })).toBeVisible()
+  await expect(card.getByText('現場の汚れ具合: ひどい')).toBeVisible()
+  await card.getByLabel(/^スピード/).selectOption('4')
+  await card.getByLabel(/^丁寧さ/).selectOption('5')
+  await card.getByLabel(/^専門性/).selectOption('3')
+  await card.getByText('作業前と作業後の写真').scrollIntoViewIfNeeded()
+  await shot(page, '43-site-review-report')
 
   // 「作業が終わっていない」を押すと、変わる額を見せて確かめる
   await card.getByRole('button', { name: '作業が終わっていない' }).click()
@@ -50,6 +72,10 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
   await expect(card).toHaveCount(0)
   await expect(mine.getByText('支払いが確定しました ¥8,300')).toBeVisible()
   await shot(page, '23-site-approved')
+
+  // 付けた評価が、ワーカーの能力グラフに出る
+  const after = workerSchema.parse(await (await page.request.get('/api/me')).json())
+  expect(after.skill).toMatchObject({ speed: 4, care: 5, skill: 3, ratedCount: 1 })
 })
 
 test('企業ページに案件ごとの QR とコードが並ぶ', async ({ page }) => {

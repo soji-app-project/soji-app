@@ -4,6 +4,12 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { MissionDraftBody, VenueDto } from '@/contract/api'
 import {
+  MAX_CHECKLIST_ITEMS,
+  MAX_ITEM_LENGTH,
+  MAX_PHOTO_SPOTS,
+  normalizeItems,
+} from '@/domain/report'
+import {
   judgeMissionChange,
   judgeMissionDraft,
   MAX_TRANSPORT_YEN,
@@ -64,7 +70,13 @@ const form = reactive({
   capacity: 1,
   transportKind: 'none' as TransportKind,
   transportYen: 0,
+  // 1 行に 1 項目で入力する
+  checklistText: '',
+  photoSpotsText: '',
+  floorAreaM2: null as number | null,
 })
+const checklist = computed(() => normalizeItems(form.checklistText.split('\n')))
+const photoSpots = computed(() => normalizeItems(form.photoSpotsText.split('\n')))
 
 // 日時は日本時間として扱う（表示も日本時間に固定しているため）
 const startsAt = computed(() => tokyoInputToEpoch(form.date, form.time))
@@ -86,6 +98,10 @@ const draft = computed<MissionDraftBody>(() => ({
   transportKind: form.transportKind,
   // 交通費を出さないときは、入力欄に残った額を送らない
   transportYen: form.transportKind === 'none' ? 0 : form.transportYen,
+  checklist: checklist.value,
+  photoSpots: photoSpots.value,
+  // 空欄は「分からない」として送る
+  floorAreaM2: typeof form.floorAreaM2 === 'number' ? form.floorAreaM2 : null,
 }))
 // 交通費を含めた、1 人あたりの支払いの上限
 const perPersonMaxYen = computed(() => form.rewardYen + draft.value.transportYen)
@@ -139,6 +155,9 @@ onMounted(async () => {
         capacity: mission.capacity,
         transportKind: mission.transportKind,
         transportYen: mission.transportYen,
+        checklistText: mission.checklist.join('\n'),
+        photoSpotsText: mission.photoSpots.join('\n'),
+        floorAreaM2: mission.floorAreaM2,
       })
       fixedPlace.value = `${mission.companyName}（${mission.address}）`
       const blocked = judgeMissionChange(mission, mission.appliedCount, Date.now())
@@ -363,6 +382,43 @@ async function submit(): Promise<void> {
             </label>
           </div>
 
+          <label class="field">
+            <span class="field__label">完了チェックシート（任意）</span>
+            <span class="field__hint">
+              空の行と、同じ内容の行は、登録のときに取り除きます。
+              終わったときに確かめてほしいことを、1 行に 1 項目で入力してください。{{
+                MAX_CHECKLIST_ITEMS
+              }}
+              項目まで、1 項目は
+              {{ MAX_ITEM_LENGTH }}
+              文字までです。すべてにチェックが入らないと、「すべて終わった」と申告できません。
+            </span>
+            <textarea v-model="form.checklistText" class="field__input field__input--list" />
+          </label>
+          <label class="field">
+            <span class="field__label">写真を撮ってほしい場所（任意）</span>
+            <span class="field__hint">
+              1 行に 1 か所で入力してください。{{ MAX_PHOTO_SPOTS }}
+              か所までです。それぞれの場所で、作業の前と後の写真を 1 枚ずつ撮ってもらいます。
+            </span>
+            <textarea v-model="form.photoSpotsText" class="field__input field__input--list" />
+          </label>
+          <label class="field">
+            <span class="field__label">清掃する範囲の広さ（平方メートル・任意）</span>
+            <span class="field__hint">
+              1〜100,000 の整数。分かる場合だけ入力してください。今後の見積もりの目安に使います。
+            </span>
+            <input
+              v-model.number="form.floorAreaM2"
+              class="field__input"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="100000"
+              step="1"
+            />
+          </label>
+
           <p v-if="problem && form.rewardYen > 0" class="field__error" role="alert">
             {{ problem }}
           </p>
@@ -431,6 +487,20 @@ async function submit(): Promise<void> {
             <div>
               <dt>必要なランク</dt>
               <dd>{{ form.requiredRank }} 以上</dd>
+            </div>
+            <div>
+              <dt>チェックシート（{{ checklist.length }} 項目）</dt>
+              <dd v-if="checklist.length === 0">なし</dd>
+              <dd v-else class="summary-list__text">{{ checklist.join('\n') }}</dd>
+            </div>
+            <div>
+              <dt>写真を撮る場所（{{ photoSpots.length }} か所）</dt>
+              <dd v-if="photoSpots.length === 0">なし</dd>
+              <dd v-else class="summary-list__text">{{ photoSpots.join('\n') }}</dd>
+            </div>
+            <div v-if="draft.floorAreaM2 !== null">
+              <dt>広さ</dt>
+              <dd>{{ draft.floorAreaM2 }} 平方メートル</dd>
             </div>
           </dl>
           <p class="sheet__lead">

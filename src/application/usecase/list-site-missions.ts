@@ -4,8 +4,10 @@ import type {
   AssignmentRepository,
   FavoriteRepository,
   MissionRepository,
+  PhotoRepository,
   WorkerRepository,
 } from '@/domain/repositories'
+import type { Photo } from '@/domain/report'
 import type { Worker } from '@/domain/worker'
 import type { Clock } from '../ports'
 
@@ -15,7 +17,7 @@ export interface SiteMission {
   // お気に入りに入れているワーカーの人数
   favoriteCount: number
   // この案件に来る・来ている・来たワーカー（取り消した人は含めない）
-  crew: { assignment: Assignment; worker: Worker }[]
+  crew: { assignment: Assignment; worker: Worker; photos: Photo[] }[]
 }
 
 // 企業側: 掲載中の案件と、案件ごとのワーカーの状況
@@ -26,6 +28,7 @@ export class ListSiteMissions {
     private readonly assignments: AssignmentRepository,
     private readonly workers: WorkerRepository,
     private readonly favorites: FavoriteRepository,
+    private readonly photos: PhotoRepository,
     private readonly clock: Clock,
   ) {}
 
@@ -44,6 +47,7 @@ export class ListSiteMissions {
       .sort((a, b) => a.startsAt - b.startsAt)
     const all = await this.assignments.findByMissions(missions.map((m) => m.id))
     const workers = await this.workers.findByIds([...new Set(all.map((a) => a.workerId))])
+    const photos = await this.photos.listByAssignments(all.map((a) => a.id))
     const favoriteCounts = await this.favorites.countByMissions(missions.map((m) => m.id))
     const workerById = new Map(workers.map((w) => [w.id, w]))
     return missions.map((mission) => {
@@ -51,7 +55,15 @@ export class ListSiteMissions {
         .filter((a) => a.missionId === mission.id && holdsSeat(a.status))
         .flatMap((a) => {
           const worker = workerById.get(a.workerId)
-          return worker ? [{ assignment: settle(a, mission, now), worker }] : []
+          return worker
+            ? [
+                {
+                  assignment: settle(a, mission, now),
+                  worker,
+                  photos: photos.filter((p) => p.assignmentId === a.id),
+                },
+              ]
+            : []
         })
         .sort((a, b) => a.assignment.appliedAt - b.assignment.appliedAt)
       return {
