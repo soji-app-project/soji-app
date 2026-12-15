@@ -1,5 +1,7 @@
+import type { AdminOverview } from '@/application/usecase/admin'
 import type { SiteMission } from '@/application/usecase/list-site-missions'
 import type {
+  AdminOverviewDto,
   AssignmentDto,
   CompanyDto,
   MessageDto,
@@ -134,5 +136,55 @@ export function toAssignmentDto(assignment: Assignment): AssignmentDto {
     dirtLevel: assignment.dirtLevel,
     rating: assignment.rating,
     cancelKind: assignment.cancelKind,
+  }
+}
+
+export function toAdminOverviewDto(o: AdminOverview): AdminOverviewDto {
+  return {
+    workerCount: o.workerCount,
+    companyCount: o.companyCount,
+    missionCount: o.missionCount,
+    scannedCount: o.scannedCount,
+    scanLimit: o.scanLimit,
+    statusCounts: o.overview.assignments,
+    confirmedPayYen: o.overview.confirmedPayYen,
+    confirmedTransportYen: o.overview.confirmedTransportYen,
+    confirmedTotalYen: o.overview.confirmedTotalYen,
+    workers: o.workers.map((w) => ({
+      id: w.id,
+      name: w.name,
+      rank: w.rank,
+      stamina: w.stamina,
+      kycStatus: w.kycStatus,
+      createdAt: w.createdAt,
+    })),
+    // パスワードに関わる値は出さない
+    companies: o.companies.map((c) => ({
+      id: c.id,
+      name: c.name,
+      email: c.email,
+      createdAt: c.createdAt,
+    })),
+    // 到着確認コードなど、案件のほかの値は出さない
+    assignments: o.assignments.map(({ assignment, mission, workerName }) => ({
+      id: assignment.id,
+      missionTitle: mission.title,
+      siteName: mission.siteName,
+      startsAt: mission.startsAt,
+      workerId: assignment.workerId,
+      workerName,
+      status: assignment.status,
+      payYen: assignment.payYen,
+      transportYen: assignment.transportYen,
+      adminNote: assignment.adminNote,
+    })),
+    staminaLogs: o.staminaLogs.map((l) => ({
+      id: l.id,
+      workerName: l.workerName,
+      delta: l.delta,
+      reason: l.reason,
+      note: l.note,
+      createdAt: l.createdAt,
+    })),
   }
 }

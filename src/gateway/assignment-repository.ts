@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, count, eq, inArray, ne, sql, desc } from 'drizzle-orm'
 import type { Mission } from '@/domain/mission'
 import type { Assignment, AssignmentStatus, CancelKind, WorkOutcome } from '@/domain/assignment'
 import type { AddAssignmentResult, AssignmentRepository } from '@/domain/repositories'
@@ -144,7 +144,8 @@ export class D1AssignmentRepository implements AssignmentRepository {
   }
 
   async transition(next: Assignment, from: AssignmentStatus): Promise<boolean> {
-    const { id, ...rest } = toRowValues(next)
+    // 運営のメモは setAdminNote だけが書く（読んでから保存するまでに付いたメモを消さない）
+    const { id, adminNote: _adminNote, ...rest } = toRowValues(next)
     const result = await this.db
       .update(assignments)
       .set(rest)
@@ -158,5 +159,23 @@ export class D1AssignmentRepository implements AssignmentRepository {
       .from(assignments)
       .where(inArray(assignments.status, ['working', 'completed']))
     return rows.map(toAssignment)
+  }
+
+  async listRecent(limit: number): Promise<Assignment[]> {
+    const rows = await this.db
+      .select()
+      .from(assignments)
+      .orderBy(desc(assignments.appliedAt))
+      .limit(limit)
+    return rows.map(toAssignment)
+  }
+
+  async setAdminNote(id: string, note: string | null): Promise<boolean> {
+    const rows = await this.db
+      .update(assignments)
+      .set({ adminNote: note })
+      .where(eq(assignments.id, id))
+      .returning({ id: assignments.id })
+    return rows.length > 0
   }
 }

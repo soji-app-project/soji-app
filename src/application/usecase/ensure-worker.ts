@@ -1,3 +1,4 @@
+import { STAMINA_INITIAL } from '@/domain/admin'
 import type { WorkerRepository } from '@/domain/repositories'
 import type { Worker } from '@/domain/worker'
 import type { Clock, IdGenerator } from '../ports'
@@ -20,6 +21,8 @@ export class EnsureWorker {
       id,
       name: `ワーカー-${id.slice(0, 4).toUpperCase()}`,
       rank: 'B',
+      stamina: STAMINA_INITIAL,
+      kycStatus: 'none',
       createdAt: this.clock.now(),
     }
     await this.workers.save(worker)

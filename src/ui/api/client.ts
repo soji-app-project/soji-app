@@ -17,7 +17,11 @@ import {
   errorSchema,
   missionDetailSchema,
   missionListSchema,
+  adminOverviewSchema,
+  staminaResultSchema,
   siteMissionListSchema,
+  type KycStatusDto,
+  type StaminaBody,
   workerSchema,
   type CompanyRegisterBody,
   type ErrorCode,
@@ -65,6 +69,10 @@ const send = (method: 'POST' | 'PUT', body?: unknown): RequestInit => ({
   body: JSON.stringify(body ?? {}),
 })
 const post = (body?: unknown): RequestInit => send('POST', body)
+const withKey = (key: string, method: 'POST' | 'PUT', body: unknown): RequestInit => ({
+  ...send(method, body),
+  headers: { 'content-type': 'application/json', 'x-admin-key': key },
+})
 
 export const api = {
   me: () => request(workerSchema, '/me'),
@@ -125,6 +133,41 @@ export const api = {
       ...post({ decision, rating }),
       headers: { 'content-type': 'application/json', 'x-site-key': key },
     }),
+  // 運営の管理画面（合言葉を付けて呼ぶ）
+  adminOverview: (key: string) =>
+    request(adminOverviewSchema, '/admin/overview', { headers: { 'x-admin-key': key } }),
+  adminChangeStamina: (key: string, workerId: string, body: StaminaBody) =>
+    request(
+      staminaResultSchema,
+      `/admin/workers/${seg(workerId)}/stamina`,
+      withKey(key, 'POST', body),
+    ),
+  adminSetKyc: (key: string, workerId: string, status: KycStatusDto) =>
+    request(okSchema, `/admin/workers/${seg(workerId)}/kyc`, withKey(key, 'PUT', { status })),
+  adminSetRank: (key: string, workerId: string, rank: string) =>
+    request(okSchema, `/admin/workers/${seg(workerId)}/rank`, withKey(key, 'PUT', { rank })),
+  adminSetNote: (key: string, assignmentId: string, note: string) =>
+    request(
+      okSchema,
+      `/admin/assignments/${seg(assignmentId)}/note`,
+      withKey(key, 'PUT', { note }),
+    ),
+  adminMessages: (key: string, assignmentId: string) =>
+    request(threadSchema, `/admin/assignments/${seg(assignmentId)}/messages`, {
+      headers: { 'x-admin-key': key },
+    }),
+  // 見積もり用の CSV（合言葉をヘッダで送るので、リンクではなく読み込んでから保存する）
+  adminEstimatesCsv: async (key: string): Promise<Blob> => {
+    const response = await fetch('/api/admin/estimates.csv', {
+      headers: { 'x-admin-key': key },
+    }).catch(() => null)
+    // 合言葉が違うときなどは、サーバの返した理由をそのまま伝える
+    if (!response?.ok) {
+      const parsed = errorSchema.safeParse(await response?.json().catch(() => null))
+      throw new ApiError(parsed.success ? parsed.data.error : 'INTERNAL')
+    }
+    return response.blob()
+  },
   // 企業の管理画面（ログイン中の印は Cookie で送られる）
   companyMe: () => request(companyResultSchema, '/company/me'),
   companyRegister: (body: CompanyRegisterBody) =>

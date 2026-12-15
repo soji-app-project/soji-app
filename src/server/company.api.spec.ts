@@ -101,6 +101,7 @@ describe('企業向けの API', () => {
 
   beforeEach(async () => {
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM stamina_logs'),
       env.DB.prepare('DELETE FROM mission_offers'),
       env.DB.prepare('DELETE FROM company_favorite_workers'),
       env.DB.prepare('DELETE FROM message_reads'),

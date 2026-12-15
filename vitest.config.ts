@@ -30,6 +30,7 @@ export default defineConfig(async () => {
                   TEST_MIGRATIONS: migrations,
                   DEMO_MODE: 'false',
                   SITE_KEY: 'test-site-key',
+                  ADMIN_KEY: 'test-admin-key',
                   COMPANY_INVITE_CODE: 'test-invite-code',
                 },
               },

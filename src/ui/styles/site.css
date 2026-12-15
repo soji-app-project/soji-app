@@ -7,6 +7,11 @@
   line-height: 1.7;
 }
 
+/* 表や一覧の多い画面（運営の管理画面）は幅を広げる */
+.theme-site .sheet--wide {
+  max-width: 1040px;
+}
+
 .theme-site .sheet__brand {
   font-weight: 700;
   color: var(--accent);

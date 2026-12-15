@@ -110,6 +110,7 @@ describe('createAssignment', () => {
       checked: null,
       dirtLevel: null,
       rating: null,
+      adminNote: null,
       cancelledAt: null,
       cancelKind: null,
     })

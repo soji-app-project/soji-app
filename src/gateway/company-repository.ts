@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, count, desc, eq, isNull } from 'drizzle-orm'
 import type { Company, CompanySession } from '@/domain/company'
 import type { CompanyRepository, CompanySessionRepository } from '@/domain/repositories'
 import type { Db } from '@/infra/db/client'
@@ -13,6 +13,15 @@ export class D1CompanyRepository implements CompanyRepository {
 
   async findByEmail(email: string): Promise<Company | null> {
     return (await this.db.select().from(companies).where(eq(companies.email, email)).get()) ?? null
+  }
+
+  async listRecent(limit: number): Promise<Company[]> {
+    return this.db.select().from(companies).orderBy(desc(companies.createdAt)).limit(limit)
+  }
+
+  async count(): Promise<number> {
+    const row = await this.db.select({ n: count() }).from(companies).get()
+    return row?.n ?? 0
   }
 
   async add(company: Company): Promise<boolean> {

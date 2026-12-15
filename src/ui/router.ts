@@ -62,6 +62,12 @@ export const router = createRouter({
       component: () => import('./pages/CompanyStatementPage.vue'),
       meta: { theme: 'site' },
     },
+    {
+      path: '/admin',
+      name: 'admin',
+      component: () => import('./pages/AdminPage.vue'),
+      meta: { theme: 'site' },
+    },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 })

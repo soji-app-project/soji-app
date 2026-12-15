@@ -1,7 +1,9 @@
 import type { Assignment, AssignmentStatus } from './assignment'
+import type { KycStatus, StaminaReason } from './admin'
 import type { ChatSide, Message } from './chat'
 import type { Company, CompanySession } from './company'
 import type { Mission } from './mission'
+import type { Rank } from './rank'
 import type { Photo } from './report'
 import type { Venue } from './venue'
 import type { Worker } from './worker'
@@ -11,6 +13,7 @@ export interface MissionRepository {
   listNotEnded(now: number): Promise<Mission[]>
   findById(id: string): Promise<Mission | null>
   findByIds(ids: string[]): Promise<Mission[]>
+  count(): Promise<number>
   // その企業が掲載した案件のすべて（終わったものを含む）
   listByCompany(companyId: string): Promise<Mission[]>
   // 同じ ID の案件がすでにあれば、その案件は入れずに残す
@@ -25,6 +28,9 @@ export interface MissionRepository {
 export interface CompanyRepository {
   findById(id: string): Promise<Company | null>
   findByEmail(email: string): Promise<Company | null>
+  // 登録の新しい順に、limit 社まで
+  listRecent(limit: number): Promise<Company[]>
+  count(): Promise<number>
   // 同じメールアドレスの企業がすでにあれば登録せずに false を返す
   add(company: Company): Promise<boolean>
   save(company: Company): Promise<void>
@@ -67,6 +73,10 @@ export interface AssignmentRepository {
   transition(next: Assignment, from: AssignmentStatus): Promise<boolean>
   // 案件の終了後も見続ける必要がある応募（作業中・承認待ち）
   findUnsettled(): Promise<Assignment[]>
+  // 応募の新しい順に、limit 件まで
+  listRecent(limit: number): Promise<Assignment[]>
+  // 運営のメモだけを書き換える（見つかれば true）
+  setAdminNote(id: string, note: string | null): Promise<boolean>
 }
 
 // 現場で撮った写真（記録と画像そのもの）
@@ -135,4 +145,28 @@ export interface WorkerRepository {
   findById(id: string): Promise<Worker | null>
   findByIds(ids: string[]): Promise<Worker[]>
   save(worker: Worker): Promise<void>
+  // 登録の新しい順に、limit 人まで
+  listRecent(limit: number): Promise<Worker[]>
+  count(): Promise<number>
+  // スタミナを log.delta だけ動かし（0 から上限のあいだに収める）、同時に記録を残す
+  // 動かしたあとの値を返す（ワーカーがいなければ何もせず null）
+  changeStamina(log: StaminaLog): Promise<number | null>
+  // ランクと本人確認の状態だけを書き換える（見つかれば true）
+  setRank(id: string, rank: Rank): Promise<boolean>
+  setKycStatus(id: string, status: KycStatus): Promise<boolean>
+}
+
+// スタミナを増減した記録
+export interface StaminaLog {
+  id: string
+  workerId: string
+  delta: number
+  reason: StaminaReason
+  note: string
+  createdAt: number
+}
+
+export interface StaminaLogRepository {
+  // 新しい順に、limit 件まで
+  listRecent(limit: number): Promise<StaminaLog[]>
 }

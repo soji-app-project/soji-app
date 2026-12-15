@@ -37,6 +37,8 @@ export interface Assignment {
   dirtLevel: number | null
   // 企業が承認のときに付けた評価（付けなければ null）
   rating: Rating | null
+  // 運営がトラブルの対応のために残すメモ（ワーカーにも企業にも見せない）
+  adminNote: string | null
   cancelledAt: number | null
   cancelKind: CancelKind | null
 }
@@ -98,6 +100,7 @@ export function createAssignment(input: {
     checked: null,
     dirtLevel: null,
     rating: null,
+    adminNote: null,
     cancelledAt: null,
     cancelKind: null,
   }

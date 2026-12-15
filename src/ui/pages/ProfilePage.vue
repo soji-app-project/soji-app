@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import { isLowStamina, STAMINA_MAX } from '@/domain/admin'
 import { api } from '../api/client'
 import HudPanel from '../components/HudPanel.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -9,6 +10,13 @@ import RankScale from '../components/RankScale.vue'
 import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
 import { formatYen } from '../lib/format'
+
+const KYC_LABEL = {
+  none: '未提出',
+  pending: '確認中',
+  verified: '確認済み',
+  rejected: '不備あり',
+} as const
 
 const me = useAsync(() => api.me())
 // 能力グラフの軸（上から時計回り）
@@ -52,6 +60,24 @@ onMounted(() => void me.run())
       <p class="reach__note">
         必要なランクが {{ me.data.value.rank }} までのミッションに出撃できます。
       </p>
+    </HudPanel>
+
+    <HudPanel class="reach">
+      <p class="reach__title">スタミナ</p>
+      <p class="stamina" :class="{ 'stamina--low': isLowStamina(me.data.value.stamina) }">
+        {{ me.data.value.stamina }}<span class="stamina__max"> / {{ STAMINA_MAX }}</span>
+      </p>
+      <div
+        class="stamina__bar"
+        role="img"
+        :aria-label="`スタミナ ${me.data.value.stamina} / ${STAMINA_MAX}`"
+      >
+        <span :style="{ width: `${(me.data.value.stamina / STAMINA_MAX) * 100}%` }"></span>
+      </div>
+      <p class="reach__note">
+        約束を守るための持ち点です。無断欠勤や直前の取り消しがあると、運営が減らします。
+      </p>
+      <p class="reach__note">本人確認: {{ KYC_LABEL[me.data.value.kycStatus] }}</p>
     </HudPanel>
 
     <HudPanel class="ability">
@@ -112,6 +138,33 @@ onMounted(() => void me.run())
 </template>
 
 <style scoped>
+.stamina {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.stamina--low {
+  color: var(--warn);
+}
+
+.stamina__max {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.stamina__bar {
+  height: 8px;
+  margin-top: var(--space-2);
+  background: var(--bg-inset);
+}
+
+.stamina__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
 .ability {
   margin-top: var(--space-3);
 }
@@ -134,7 +187,7 @@ onMounted(() => void me.run())
 
 .reach__note {
   margin-top: var(--space-2);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .id {

@@ -1,6 +1,8 @@
 import type { Clock, IdGenerator, PasswordHasher, SessionTokens } from '@/application/ports'
 import { holdsSeat, type Assignment, type AssignmentStatus } from '@/domain/assignment'
+import { staminaAfter, type KycStatus } from '@/domain/admin'
 import type { ChatSide, Message } from '@/domain/chat'
+import type { Rank } from '@/domain/rank'
 import type { Company, CompanySession } from '@/domain/company'
 import type { Mission } from '@/domain/mission'
 import type {
@@ -14,6 +16,8 @@ import type {
   MissionRepository,
   OfferRepository,
   PhotoRepository,
+  StaminaLog,
+  StaminaLogRepository,
   VenueRepository,
   WorkerRepository,
 } from '@/domain/repositories'
@@ -49,6 +53,10 @@ export class InMemoryMissionRepository implements MissionRepository {
       .sort((a, b) => a.startsAt - b.startsAt)
   }
 
+  async count(): Promise<number> {
+    return this.items.size
+  }
+
   async addMissing(missions: Mission[]): Promise<void> {
     for (const m of missions) if (!this.items.has(m.id)) this.items.set(m.id, m)
   }
@@ -79,6 +87,14 @@ export class InMemoryCompanyRepository implements CompanyRepository {
 
   async findByEmail(email: string): Promise<Company | null> {
     return [...this.items.values()].find((c) => c.email === email) ?? null
+  }
+
+  async listRecent(limit: number): Promise<Company[]> {
+    return [...this.items.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit)
+  }
+
+  async count(): Promise<number> {
+    return this.items.size
   }
 
   async add(company: Company): Promise<boolean> {
@@ -209,8 +225,10 @@ export class InMemoryAssignmentRepository implements AssignmentRepository {
   }
 
   async transition(next: Assignment, from: AssignmentStatus): Promise<boolean> {
-    if (this.items.get(next.id)?.status !== from) return false
-    this.items.set(next.id, next)
+    const current = this.items.get(next.id)
+    if (current?.status !== from) return false
+    // 運営のメモは setAdminNote だけが書く
+    this.items.set(next.id, { ...next, adminNote: current.adminNote })
     return true
   }
 
@@ -219,12 +237,26 @@ export class InMemoryAssignmentRepository implements AssignmentRepository {
       (a) => a.status === 'working' || a.status === 'completed',
     )
   }
+
+  async listRecent(limit: number): Promise<Assignment[]> {
+    return [...this.items.values()].sort((a, b) => b.appliedAt - a.appliedAt).slice(0, limit)
+  }
+
+  async setAdminNote(id: string, note: string | null): Promise<boolean> {
+    const found = this.items.get(id)
+    if (!found) return false
+    this.items.set(id, { ...found, adminNote: note })
+    return true
+  }
 }
 
 export class InMemoryWorkerRepository implements WorkerRepository {
   readonly items = new Map<string, Worker>()
 
-  constructor(initial: Worker[] = []) {
+  constructor(
+    initial: Worker[] = [],
+    private readonly logs?: InMemoryStaminaLogRepository,
+  ) {
     for (const w of initial) this.items.set(w.id, w)
   }
 
@@ -238,6 +270,35 @@ export class InMemoryWorkerRepository implements WorkerRepository {
 
   async save(worker: Worker): Promise<void> {
     this.items.set(worker.id, worker)
+  }
+
+  async listRecent(limit: number): Promise<Worker[]> {
+    return [...this.items.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit)
+  }
+
+  async count(): Promise<number> {
+    return this.items.size
+  }
+
+  async changeStamina(log: StaminaLog): Promise<number | null> {
+    const found = this.items.get(log.workerId)
+    if (!found) return null
+    const stamina = staminaAfter(found.stamina, log.delta)
+    this.items.set(log.workerId, { ...found, stamina })
+    this.logs?.items.push(log)
+    return stamina
+  }
+
+  async setRank(id: string, rank: Rank): Promise<boolean> {
+    const found = this.items.get(id)
+    if (found) this.items.set(id, { ...found, rank })
+    return found !== undefined
+  }
+
+  async setKycStatus(id: string, status: KycStatus): Promise<boolean> {
+    const found = this.items.get(id)
+    if (found) this.items.set(id, { ...found, kycStatus: status })
+    return found !== undefined
   }
 }
 
@@ -436,5 +497,13 @@ export class InMemoryOfferRepository implements OfferRepository {
         counts.set(mission, (counts.get(mission) ?? 0) + 1)
     }
     return counts
+  }
+}
+
+export class InMemoryStaminaLogRepository implements StaminaLogRepository {
+  readonly items: StaminaLog[] = []
+
+  async listRecent(limit: number): Promise<StaminaLog[]> {
+    return [...this.items].sort((a, b) => b.createdAt - a.createdAt).slice(0, limit)
   }
 }

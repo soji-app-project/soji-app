@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, sql, count } from 'drizzle-orm'
 import { isTransportKind, type Mission } from '@/domain/mission'
 import { isRank } from '@/domain/rank'
 import type { MissionRepository } from '@/domain/repositories'
@@ -58,9 +58,21 @@ export class D1MissionRepository implements MissionRepository {
   }
 
   async findByIds(ids: string[]): Promise<Mission[]> {
-    if (ids.length === 0) return []
-    const rows = await this.db.select().from(missions).where(inArray(missions.id, ids))
-    return rows.map(toMission)
+    // D1 は 1 文の変数の数に上限があるので、ID は分けて引く
+    const found: Mission[] = []
+    for (let i = 0; i < ids.length; i += 80) {
+      const rows = await this.db
+        .select()
+        .from(missions)
+        .where(inArray(missions.id, ids.slice(i, i + 80)))
+      found.push(...rows.map(toMission))
+    }
+    return found
+  }
+
+  async count(): Promise<number> {
+    const row = await this.db.select({ n: count() }).from(missions).get()
+    return row?.n ?? 0
   }
 
   async listByCompany(companyId: string): Promise<Mission[]> {

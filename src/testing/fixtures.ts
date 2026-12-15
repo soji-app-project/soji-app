@@ -39,7 +39,15 @@ export function buildMission(overrides: Partial<Mission> = {}): Mission {
 }
 
 export function buildWorker(overrides: Partial<Worker> = {}): Worker {
-  return { id: 'worker-1', name: 'テスト太郎', rank: 'B', createdAt: NOW - HOUR, ...overrides }
+  return {
+    id: 'worker-1',
+    name: 'テスト太郎',
+    rank: 'B',
+    stamina: 100,
+    kycStatus: 'none',
+    createdAt: NOW - HOUR,
+    ...overrides,
+  }
 }
 
 export function buildAssignment(overrides: Partial<Assignment> = {}): Assignment {
@@ -58,6 +66,7 @@ export function buildAssignment(overrides: Partial<Assignment> = {}): Assignment
     checked: null,
     dirtLevel: null,
     rating: null,
+    adminNote: null,
     cancelledAt: null,
     cancelKind: null,
     ...overrides,

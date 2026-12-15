@@ -107,6 +107,11 @@ export const applyErrorSchema = z.enum([
 ])
 export type ApplyErrorCode = z.infer<typeof applyErrorSchema>
 
+export const kycStatusSchema = z.enum(['none', 'pending', 'verified', 'rejected'])
+export type KycStatusDto = z.infer<typeof kycStatusSchema>
+export const staminaReasonSchema = z.enum(['no_show', 'late_cancel', 'substitute_bonus', 'manual'])
+export type StaminaReasonDto = z.infer<typeof staminaReasonSchema>
+
 export const workerSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -117,6 +122,9 @@ export const workerSchema = z.object({
   noShowCount: z.number(),
   confirmedRewardYen: z.number(),
   confirmedTransportYen: z.number(),
+  // 無断欠勤を防ぐための持ち点と、本人確認の状態
+  stamina: z.number(),
+  kycStatus: kycStatusSchema,
   // 能力グラフ（各軸 0〜5。まだ材料が無い軸は null）
   skill: z.object({
     speed: z.number().nullable(),
@@ -380,7 +388,74 @@ export const errorCodeSchema = z.enum([
   'NO_FAVORITE_WORKERS',
   'FAVORITE_WORKERS_FULL',
   'CHANGED',
+  'STAMINA_CHANGE_OUT_OF_RANGE',
+  'NOTE_TOO_LONG',
   'INTERNAL',
 ])
 export type ErrorCode = z.infer<typeof errorCodeSchema>
 export const errorSchema = z.object({ error: errorCodeSchema })
+
+// ---- 運営の管理画面 ----
+export const staminaBodySchema = z.object({
+  delta: z.number().int(),
+  reason: staminaReasonSchema,
+  note: z.string().max(1000).default(''),
+})
+export type StaminaBody = z.input<typeof staminaBodySchema>
+export const kycBodySchema = z.object({ status: kycStatusSchema })
+export const rankBodySchema = z.object({ rank: rankSchema })
+export const adminNoteBodySchema = z.object({ note: z.string().max(1000) })
+
+export const adminWorkerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  rank: rankSchema,
+  stamina: z.number(),
+  kycStatus: kycStatusSchema,
+  createdAt: z.number(),
+})
+export type AdminWorkerDto = z.infer<typeof adminWorkerSchema>
+
+export const adminAssignmentSchema = z.object({
+  id: z.string(),
+  missionTitle: z.string(),
+  siteName: z.string(),
+  startsAt: z.number(),
+  workerId: z.string(),
+  workerName: z.string(),
+  status: assignmentStatusSchema,
+  payYen: z.number().nullable(),
+  transportYen: z.number().nullable(),
+  adminNote: z.string().nullable(),
+})
+export type AdminAssignmentDto = z.infer<typeof adminAssignmentSchema>
+
+export const adminOverviewSchema = z.object({
+  workerCount: z.number(),
+  companyCount: z.number(),
+  missionCount: z.number(),
+  scannedCount: z.number(),
+  scanLimit: z.number(),
+  statusCounts: z.record(z.string(), z.number()),
+  confirmedPayYen: z.number(),
+  confirmedTransportYen: z.number(),
+  confirmedTotalYen: z.number(),
+  workers: z.array(adminWorkerSchema),
+  companies: z.array(
+    z.object({ id: z.string(), name: z.string(), email: z.string(), createdAt: z.number() }),
+  ),
+  assignments: z.array(adminAssignmentSchema),
+  staminaLogs: z.array(
+    z.object({
+      id: z.string(),
+      workerName: z.string(),
+      delta: z.number(),
+      reason: staminaReasonSchema,
+      note: z.string(),
+      createdAt: z.number(),
+    }),
+  ),
+})
+export type AdminOverviewDto = z.infer<typeof adminOverviewSchema>
+
+export const staminaResultSchema = z.object({ stamina: z.number() })

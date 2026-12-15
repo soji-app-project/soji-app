@@ -13,6 +13,8 @@ export const workers = sqliteTable('workers', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   rank: text('rank').notNull(),
+  stamina: integer('stamina').notNull().default(100),
+  kycStatus: text('kyc_status').notNull().default('none'),
   createdAt: integer('created_at').notNull(),
 })
 
@@ -123,6 +125,8 @@ export const assignments = sqliteTable(
     ratingSpeed: integer('rating_speed'),
     ratingCare: integer('rating_care'),
     ratingSkill: integer('rating_skill'),
+    // 運営がトラブルの対応のために残すメモ
+    adminNote: text('admin_note'),
     cancelledAt: integer('cancelled_at'),
     cancelKind: text('cancel_kind'),
   },
@@ -232,4 +236,20 @@ export const missionOffers = sqliteTable(
     primaryKey({ columns: [t.missionId, t.workerId] }),
     index('mission_offers_worker_idx').on(t.workerId),
   ],
+)
+
+// スタミナを増減した記録
+export const staminaLogs = sqliteTable(
+  'stamina_logs',
+  {
+    id: text('id').primaryKey(),
+    workerId: text('worker_id')
+      .notNull()
+      .references(() => workers.id),
+    delta: integer('delta').notNull(),
+    reason: text('reason').notNull(),
+    note: text('note').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('stamina_logs_worker_idx').on(t.workerId, t.createdAt)],
 )

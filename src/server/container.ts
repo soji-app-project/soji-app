@@ -1,3 +1,10 @@
+import {
+  Arbitrate,
+  ChangeStamina,
+  ExportEstimates,
+  GetAdminOverview,
+  UpdateWorkerStanding,
+} from '@/application/usecase/admin'
 import { CancelAssignment } from '@/application/usecase/cancel-assignment'
 import {
   AuthenticateCompany,
@@ -31,7 +38,7 @@ import { D1AssignmentRepository } from '@/gateway/assignment-repository'
 import { D1CompanyRepository, D1CompanySessionRepository } from '@/gateway/company-repository'
 import { D1MissionRepository } from '@/gateway/mission-repository'
 import { D1VenueRepository } from '@/gateway/venue-repository'
-import { D1WorkerRepository } from '@/gateway/worker-repository'
+import { D1StaminaLogRepository, D1WorkerRepository } from '@/gateway/worker-repository'
 import { pbkdf2Hasher, randomSessionTokens } from '@/infra/crypto'
 import { createDb } from '@/infra/db/client'
 import { systemClock, uuidGenerator } from '@/infra/system'
@@ -51,6 +58,7 @@ export function createContainer(env: Env) {
   const messages = new D1MessageRepository(db)
   const favoriteWorkers = new D1FavoriteWorkerRepository(db)
   const offers = new D1OfferRepository(db)
+  const staminaLogs = new D1StaminaLogRepository(db)
   const hasher = pbkdf2Hasher
   const tokens = randomSessionTokens
   const clock = systemClock
@@ -88,6 +96,18 @@ export function createContainer(env: Env) {
     setFavoriteWorker: new SetFavoriteWorker(missions, assignments, favoriteWorkers, clock),
     sendOffers: new SendOffers(missions, favoriteWorkers, offers, clock),
     getStatement: new GetStatement(missions, assignments, workers, clock),
+    getAdminOverview: new GetAdminOverview(
+      missions,
+      assignments,
+      workers,
+      companies,
+      staminaLogs,
+      clock,
+    ),
+    changeStamina: new ChangeStamina(workers, clock, ids),
+    updateWorkerStanding: new UpdateWorkerStanding(workers),
+    arbitrate: new Arbitrate(assignments, messages),
+    exportEstimates: new ExportEstimates(missions, assignments, clock),
     replenishDemoMissions: new ReplenishDemoMissions(missions, clock, ids),
     registerCompany: new RegisterCompany(companies, sessions, hasher, tokens, clock, ids),
     loginCompany: new LoginCompany(companies, sessions, hasher, tokens, clock),

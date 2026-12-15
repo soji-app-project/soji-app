@@ -23,6 +23,10 @@ import {
   type MissionDto,
   type SiteMissionDto,
   type WorkerDto,
+  adminNoteBodySchema,
+  kycBodySchema,
+  rankBodySchema,
+  staminaBodySchema,
 } from '@/contract/api'
 import type { GeoBounds, GeoPoint } from '@/domain/geo'
 import type { ChatParty } from '@/application/usecase/chat'
@@ -36,6 +40,7 @@ import type { Env } from './env'
 import {
   toAssignmentDto,
   toCompanyDto,
+  toAdminOverviewDto,
   toMessageDto,
   toMissionDto,
   toPhotoDto,
@@ -107,6 +112,8 @@ const STATUS_BY_ERROR: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500
   NO_FAVORITE_WORKERS: 409,
   FAVORITE_WORKERS_FULL: 409,
   CHANGED: 409,
+  STAMINA_CHANGE_OUT_OF_RANGE: 400,
+  NOTE_TOO_LONG: 400,
   INTERNAL: 500,
 }
 
@@ -206,7 +213,14 @@ export function createApp() {
   app.get('/me', async (c) => {
     const worker = c.get('worker')
     const record = await c.get('container').getWorkerProfile.execute(worker.id)
-    const body: WorkerDto = { id: worker.id, name: worker.name, rank: worker.rank, ...record }
+    const body: WorkerDto = {
+      id: worker.id,
+      name: worker.name,
+      rank: worker.rank,
+      stamina: worker.stamina,
+      kycStatus: worker.kycStatus,
+      ...record,
+    }
     return c.json(body)
   })
 
@@ -423,6 +437,78 @@ export function createApp() {
       return c.json({ assignment: toAssignmentDto(result.value) })
     },
   )
+
+  // ---- 運営の管理画面 ----
+  // 企業ページの合言葉とは別の、運営だけが知る合言葉（ADMIN_KEY）で守る
+  // （未設定のときは、手元の開発サーバからの呼び出しだけを通す）
+  app.use('/admin/*', async (c, next) => {
+    const key = c.env.ADMIN_KEY
+    const allowed = key
+      ? c.req.header('x-admin-key') === key
+      : LOCAL_HOSTS.includes(new URL(c.req.url).hostname)
+    if (!allowed) return fail('NOT_FOUND')
+    await next()
+  })
+  const invalid = (r: { success: boolean }) => (r.success ? undefined : fail('BAD_REQUEST'))
+
+  app.get('/admin/overview', async (c) =>
+    c.json(toAdminOverviewDto(await c.get('container').getAdminOverview.execute())),
+  )
+
+  app.post(
+    '/admin/workers/:id/stamina',
+    zValidator('json', staminaBodySchema, invalid),
+    async (c) => {
+      const result = await c
+        .get('container')
+        .changeStamina.execute({ workerId: c.req.param('id'), ...c.req.valid('json') })
+      if (!result.ok) return fail(result.error)
+      return c.json(result.value)
+    },
+  )
+
+  app.put('/admin/workers/:id/kyc', zValidator('json', kycBodySchema, invalid), async (c) => {
+    const result = await c
+      .get('container')
+      .updateWorkerStanding.setKycStatus(c.req.param('id'), c.req.valid('json').status)
+    return result.ok ? c.json({ ok: true }) : fail(result.error)
+  })
+
+  app.put('/admin/workers/:id/rank', zValidator('json', rankBodySchema, invalid), async (c) => {
+    const result = await c
+      .get('container')
+      .updateWorkerStanding.setRank(c.req.param('id'), c.req.valid('json').rank)
+    return result.ok ? c.json({ ok: true }) : fail(result.error)
+  })
+
+  app.put(
+    '/admin/assignments/:id/note',
+    zValidator('json', adminNoteBodySchema, invalid),
+    async (c) => {
+      const result = await c
+        .get('container')
+        .arbitrate.setNote(c.req.param('id'), c.req.valid('json').note)
+      return result.ok ? c.json({ ok: true }) : fail(result.error)
+    },
+  )
+
+  app.get('/admin/assignments/:id/messages', async (c) => {
+    const messages = await c.get('container').arbitrate.readMessages(c.req.param('id'))
+    if (!messages) return fail('NOT_FOUND')
+    return c.json({ messages: messages.map(toMessageDto), canSend: false })
+  })
+
+  app.get('/admin/estimates.csv', async (c) => {
+    const csv = await c.get('container').exportEstimates.execute()
+    // 表計算ソフトが文字コードを取り違えないよう、先頭に BOM を付ける
+    return new Response(`\uFEFF${csv}`, {
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="soji-estimates.csv"',
+        'cache-control': 'no-store',
+      },
+    })
+  })
 
   // ---- 企業の管理画面 ----
   const isSecure = (url: string): boolean => new URL(url).protocol === 'https:'

@@ -5,10 +5,12 @@ import {
   assignmentResultSchema,
   missionDetailSchema,
   missionListSchema,
+  adminOverviewSchema,
   siteMissionListSchema,
   threadSchema,
   workerSchema,
 } from '@/contract/api'
+import { D1AssignmentRepository } from '@/gateway/assignment-repository'
 import { D1MissionRepository } from '@/gateway/mission-repository'
 import { createDb } from '@/infra/db/client'
 import { buildMission } from '@/testing/fixtures'
@@ -43,6 +45,7 @@ describe('API', () => {
   beforeEach(async () => {
     // テストどうしで DB を共有するので、毎回からにしてから案件を入れる
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM stamina_logs'),
       env.DB.prepare('DELETE FROM mission_offers'),
       env.DB.prepare('DELETE FROM company_favorite_workers'),
       env.DB.prepare('DELETE FROM message_reads'),
@@ -698,6 +701,175 @@ describe('API', () => {
       expect(
         (await post({ kind: 'irregular', category: 'dirty', body: '汚れがひどい' })).status,
       ).toBe(400)
+    })
+  })
+
+  describe('運営の管理', () => {
+    const admin = (method = 'GET', body?: unknown): RequestInit => ({
+      method,
+      headers: { 'content-type': 'application/json', 'x-admin-key': 'test-admin-key' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+    const overview = async (visit: ReturnType<typeof createVisitor>) =>
+      adminOverviewSchema.parse(await (await visit('/admin/overview', admin())).json())
+
+    it('正常系: スタミナを没収して本人確認とランクを記録した場合、一覧とワーカーのプロフィールに反映され、記録が残ること', async () => {
+      const visit = createVisitor()
+      const me = workerSchema.parse(await (await visit('/me')).json())
+
+      const taken = await visit(
+        `/admin/workers/${me.id}/stamina`,
+        admin('POST', { delta: -30, reason: 'no_show', note: '12/1 の無断欠勤' }),
+      )
+      const kyc = await visit(`/admin/workers/${me.id}/kyc`, admin('PUT', { status: 'verified' }))
+      const rank = await visit(`/admin/workers/${me.id}/rank`, admin('PUT', { rank: 'A' }))
+      const after = workerSchema.parse(await (await visit('/me')).json())
+      const seen = await overview(visit)
+
+      expect([taken.status, kyc.status, rank.status]).toEqual([200, 200, 200])
+      expect(await taken.json()).toEqual({ stamina: 70 })
+      expect(after).toMatchObject({ stamina: 70, kycStatus: 'verified', rank: 'A' })
+      expect(seen.workerCount).toBe(1)
+      expect(seen.workers[0]).toMatchObject({ id: me.id, stamina: 70, kycStatus: 'verified' })
+      expect(seen.staminaLogs).toMatchObject([
+        { workerName: me.name, delta: -30, reason: 'no_show', note: '12/1 の無断欠勤' },
+      ])
+    })
+
+    it('境界値: 100 を上回る付与・0 を下回る没収をした場合、スタミナは端に収まること', async () => {
+      const visit = createVisitor()
+      const me = workerSchema.parse(await (await visit('/me')).json())
+      const path = `/admin/workers/${me.id}/stamina`
+
+      const bonus = await visit(path, admin('POST', { delta: 20, reason: 'substitute_bonus' }))
+      await visit(path, admin('POST', { delta: -100, reason: 'manual' }))
+      const floor = await visit(path, admin('POST', { delta: -100, reason: 'manual' }))
+
+      expect(await bonus.json()).toEqual({ stamina: 100 })
+      expect(await floor.json()).toEqual({ stamina: 0 })
+    })
+
+    it('正常系: 応募にメモを残した場合、運営の一覧にだけ出て、ワーカーには返らないこと', async () => {
+      const visit = createVisitor()
+      const applied = await visit('/missions/soon/apply', postJson())
+      const { assignment } = assignmentResultSchema.parse(await applied.json())
+      await visit(`/assignments/${assignment.id}/messages`, postJson({ body: '遅れます' }))
+
+      const noted = await visit(
+        `/admin/assignments/${assignment.id}/note`,
+        admin('PUT', { note: '企業に電話で確認中' }),
+      )
+      const seen = await overview(visit)
+      const thread = threadSchema.parse(
+        await (await visit(`/admin/assignments/${assignment.id}/messages`, admin())).json(),
+      )
+      const listed = siteMissionListSchema.parse(
+        await (
+          await visit('/site/missions', { headers: { 'x-site-key': 'test-site-key' } })
+        ).json(),
+      )
+      const mineText = await (await visit('/assignments')).text()
+
+      expect(noted.status).toBe(200)
+      expect(seen.assignments[0]).toMatchObject({
+        id: assignment.id,
+        status: 'applied',
+        adminNote: '企業に電話で確認中',
+      })
+      expect(seen.statusCounts.applied).toBe(1)
+      expect(thread.messages.map((m) => m.body)).toEqual(['遅れます'])
+      // 運営が読んでも、企業側の未読は減らない
+      expect(listed.missions.flatMap((m) => m.crew)[0]?.unreadCount).toBe(1)
+      expect(mineText).not.toContain('企業に電話で確認中')
+      expect(JSON.stringify(listed)).not.toContain('企業に電話で確認中')
+      expect(JSON.stringify(seen)).not.toContain('checkinCode')
+    })
+
+    it('正常系: 見積もり用の CSV を取り出した場合、BOM と見出しの行から始まること', async () => {
+      const response = await createVisitor()('/admin/estimates.csv', admin())
+
+      const bytes = new Uint8Array(await response.clone().arrayBuffer())
+
+      expect(response.headers.get('content-type')).toContain('text/csv')
+      expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+      expect((await response.text()).replace('\uFEFF', '').split('\r\n')[0]).toContain('広さ(m2)')
+    })
+
+    it('正常系: 運営のメモを付けたあとに応募の状態が進んだ場合、メモが残ること', async () => {
+      const visit = createVisitor()
+      const applied = await visit('/missions/soon/apply', postJson())
+      const { assignment } = assignmentResultSchema.parse(await applied.json())
+      const repo = new D1AssignmentRepository(createDb(env.DB))
+      // メモが付く前に読んだ応募（古い値）で、状態を進める
+      const stale = await repo.findById(assignment.id)
+      if (!stale) throw new Error('assignment not found')
+      await visit(`/admin/assignments/${assignment.id}/note`, admin('PUT', { note: '確認中' }))
+
+      const moved = await repo.transition({ ...stale, status: 'cancelled' }, 'applied')
+
+      expect(moved).toBe(true)
+      expect(await repo.findById(assignment.id)).toMatchObject({
+        status: 'cancelled',
+        adminNote: '確認中',
+      })
+    })
+
+    it('異常系: 合言葉が無い・違う・企業ページの合言葉の場合、運営の API はどれも開けないこと', async () => {
+      const visit = createVisitor()
+      const routes: [string, string, unknown?][] = [
+        ['GET', '/admin/overview'],
+        ['GET', '/admin/estimates.csv'],
+        ['GET', '/admin/assignments/x/messages'],
+        ['POST', '/admin/workers/x/stamina', { delta: -10, reason: 'manual' }],
+        ['PUT', '/admin/workers/x/kyc', { status: 'verified' }],
+        ['PUT', '/admin/workers/x/rank', { rank: 'S' }],
+        ['PUT', '/admin/assignments/x/note', { note: 'x' }],
+      ]
+      const keys = [undefined, 'wrong', 'test-site-key']
+
+      const statuses: number[] = []
+      for (const [method, path, body] of routes) {
+        for (const key of keys) {
+          const response = await visit(path, {
+            method,
+            headers: {
+              'content-type': 'application/json',
+              ...(key ? { 'x-admin-key': key, 'x-site-key': key } : {}),
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          })
+          statuses.push(response.status)
+        }
+      }
+
+      expect(statuses).toEqual(Array(routes.length * keys.length).fill(404))
+    })
+
+    it('異常系: 幅を超える・相手がいない操作は受け付けないこと', async () => {
+      const visit = createVisitor()
+      const me = workerSchema.parse(await (await visit('/me')).json())
+      const path = `/admin/workers/${me.id}/stamina`
+
+      const zero = await visit(path, admin('POST', { delta: 0, reason: 'manual' }))
+      const tooMuch = await visit(path, admin('POST', { delta: 101, reason: 'manual' }))
+      const badReason = await visit(path, admin('POST', { delta: 5, reason: 'gift' }))
+      const longNote = await visit(
+        path,
+        admin('POST', { delta: 5, reason: 'manual', note: 'あ'.repeat(201) }),
+      )
+      const nobody = await visit(
+        '/admin/workers/none/stamina',
+        admin('POST', { delta: 5, reason: 'manual' }),
+      )
+      const badKyc = await visit(`/admin/workers/${me.id}/kyc`, admin('PUT', { status: 'ok' }))
+      const noNote = await visit('/admin/assignments/none/note', admin('PUT', { note: 'x' }))
+      const after = workerSchema.parse(await (await visit('/me')).json())
+
+      expect([zero.status, tooMuch.status, badReason.status, longNote.status]).toEqual([
+        400, 400, 400, 400,
+      ])
+      expect([nobody.status, badKyc.status, noNote.status]).toEqual([404, 400, 404])
+      expect(after.stamina).toBe(100)
     })
   })
 })
