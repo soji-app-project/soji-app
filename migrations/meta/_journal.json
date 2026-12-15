@@ -15,6 +15,13 @@
       "when": 1797255003663,
       "tag": "0001_curious_leech",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797301092281,
+      "tag": "0002_faulty_vision",
+      "breakpoints": true
     }
   ]
 }

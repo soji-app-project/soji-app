@@ -23,6 +23,10 @@ export interface Mission {
   capacity: number
   // 現場の QR に埋め込む到着確認コード
   checkinCode: string
+  // 掲載した企業（見本の案件は null）
+  companyId: string | null
+  // 企業が募集を締め切った時刻（締め切っていなければ null）
+  closedAt: number | null
 }
 
 export interface MissionFilter {
@@ -55,7 +59,70 @@ export function overlapsInTime(a: Mission, b: Mission): boolean {
   return a.startsAt < b.endsAt && b.startsAt < a.endsAt
 }
 
-// 応募を受け付けるのは開始時刻まで
+// 応募を受け付けるのは開始時刻まで。企業が募集を締め切ったあとは受け付けない
 export function isOpenForApplication(mission: Mission, now: number): boolean {
-  return now < mission.startsAt
+  return mission.closedAt === null && now < mission.startsAt
+}
+
+// 企業が案件を登録・変更するときに入力する内容
+export interface MissionDraft {
+  // 作業する場所（階・部屋など）
+  siteName: string
+  title: string
+  description: string
+  rewardYen: number
+  requiredRank: Rank
+  startsAt: number
+  endsAt: number
+  capacity: number
+}
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+
+// 開始のどれだけ前までに掲載しなければならないか
+export const MISSION_LEAD_MS = HOUR_MS
+// 作業時間の下限と上限（6 時間を超えると休憩を挟む決まりになるので、いまは 6 時間まで）
+export const MISSION_MIN_MS = 30 * MINUTE_MS
+export const MISSION_MAX_MS = 6 * HOUR_MS
+// 報酬を時給に直したときの下限（東京都の最低賃金。改定のたびに直す）
+export const MIN_HOURLY_YEN = 1226
+export const MISSION_MAX_CAPACITY = 20
+
+// その時間帯の案件に付けられる報酬の下限（1 円未満は切り上げ）
+export function minimumRewardYen(startsAt: number, endsAt: number): number {
+  return Math.ceil((MIN_HOURLY_YEN * (endsAt - startsAt)) / HOUR_MS)
+}
+
+export type MissionDraftError = 'START_TOO_SOON' | 'DURATION_OUT_OF_RANGE' | 'REWARD_BELOW_MINIMUM'
+
+// 登録・変更の内容が決まりに合っているか（合っていれば null）
+export function judgeMissionDraft(draft: MissionDraft, now: number): MissionDraftError | null {
+  if (draft.startsAt < now + MISSION_LEAD_MS) return 'START_TOO_SOON'
+  const duration = draft.endsAt - draft.startsAt
+  if (duration < MISSION_MIN_MS || duration > MISSION_MAX_MS) return 'DURATION_OUT_OF_RANGE'
+  if (draft.rewardYen < minimumRewardYen(draft.startsAt, draft.endsAt))
+    return 'REWARD_BELOW_MINIMUM'
+  return null
+}
+
+export type MissionChangeError = 'ENDED' | 'CLOSED' | 'HAS_APPLICANTS'
+
+// 企業が内容を変更できるか。応募した人がいる案件は、条件を後から変えられない
+export function judgeMissionChange(
+  mission: Mission,
+  appliedCount: number,
+  now: number,
+): MissionChangeError | null {
+  if (now >= mission.startsAt) return 'ENDED'
+  if (mission.closedAt !== null) return 'CLOSED'
+  if (appliedCount > 0) return 'HAS_APPLICANTS'
+  return null
+}
+
+// 企業が募集を締め切れるか（締め切っても、応募済みの人の予定はそのまま残る）
+export function judgeMissionClose(mission: Mission, now: number): 'ENDED' | 'CLOSED' | null {
+  if (now >= mission.startsAt) return 'ENDED'
+  if (mission.closedAt !== null) return 'CLOSED'
+  return null
 }

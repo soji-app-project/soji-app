@@ -6,7 +6,10 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const SLOT_MS = 20 * MINUTE
 
-type Template = Omit<Mission, 'id' | 'startsAt' | 'endsAt' | 'checkinCode'> & {
+type Template = Omit<
+  Mission,
+  'id' | 'startsAt' | 'endsAt' | 'checkinCode' | 'companyId' | 'closedAt'
+> & {
   startsInMs: number
   durationMs: number
 }
@@ -144,6 +147,8 @@ export class ReplenishDemoMissions {
         endsAt: now + startsInMs + durationMs,
         // 到着確認コードは推測できない値にする
         checkinCode: this.ids.next().replace(/-/g, '').slice(0, 6).toUpperCase(),
+        companyId: null,
+        closedAt: null,
       }
     })
     await this.missions.addMissing(created)

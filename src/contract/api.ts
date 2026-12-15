@@ -21,6 +21,8 @@ export const missionSchema = z.object({
   endsAt: z.number(),
   capacity: z.number(),
   appliedCount: z.number(),
+  // 企業が募集を締め切った時刻（締め切っていなければ null）
+  closedAt: z.number().nullable(),
 })
 export type MissionDto = z.infer<typeof missionSchema>
 
@@ -132,6 +134,54 @@ export const siteMissionSchema = missionSchema.extend({
 export type SiteMissionDto = z.infer<typeof siteMissionSchema>
 export const siteMissionListSchema = z.object({ missions: z.array(siteMissionSchema) })
 
+// 企業のアカウント
+export const companySchema = z.object({ id: z.string(), name: z.string(), email: z.string() })
+export type CompanyDto = z.infer<typeof companySchema>
+export const companyResultSchema = z.object({ company: companySchema })
+
+export const companyRegisterBodySchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  email: z.string().trim().email().max(120),
+  password: z.string().min(10).max(128),
+  // 運営から渡された登録コード
+  inviteCode: z.string().trim().min(1).max(128),
+})
+export const companyLoginBodySchema = z.object({
+  email: z.string().trim().min(1).max(120),
+  password: z.string().min(1).max(128),
+})
+
+// 店舗
+export const venueBodySchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  address: z.string().trim().min(1).max(120),
+  area: z.string().trim().min(1).max(20),
+  nearestStation: z.string().trim().min(1).max(30),
+  walkMinutes: z.number().int().min(0).max(60),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+})
+export type VenueBody = z.infer<typeof venueBodySchema>
+export const venueSchema = venueBodySchema.extend({ id: z.string() })
+export type VenueDto = z.infer<typeof venueSchema>
+export const venueListSchema = z.object({ venues: z.array(venueSchema) })
+export const venueResultSchema = z.object({ venue: venueSchema })
+
+// 案件の登録・変更（時間と報酬の決まりはドメインで判定する）
+export const missionDraftBodySchema = z.object({
+  siteName: z.string().trim().min(1).max(40),
+  title: z.string().trim().min(1).max(40),
+  description: z.string().trim().min(1).max(600),
+  rewardYen: z.number().int().min(1).max(1_000_000),
+  requiredRank: rankSchema,
+  startsAt: z.number().int(),
+  endsAt: z.number().int(),
+  capacity: z.number().int().min(1).max(20),
+})
+export type MissionDraftBody = z.infer<typeof missionDraftBodySchema>
+export const missionCreateBodySchema = missionDraftBodySchema.extend({ venueId: z.string().min(1) })
+export const missionResultSchema = z.object({ mission: missionSchema })
+
 export const errorCodeSchema = z.enum([
   'NOT_FOUND',
   'BAD_REQUEST',
@@ -146,6 +196,15 @@ export const errorCodeSchema = z.enum([
   'WRONG_CODE',
   'TOO_EARLY',
   'ENDED',
+  'UNAUTHORIZED',
+  'INVITE_REQUIRED',
+  'EMAIL_TAKEN',
+  'INVALID_CREDENTIALS',
+  'LOCKED',
+  'HAS_APPLICANTS',
+  'START_TOO_SOON',
+  'DURATION_OUT_OF_RANGE',
+  'REWARD_BELOW_MINIMUM',
   'INTERNAL',
 ])
 export type ErrorCode = z.infer<typeof errorCodeSchema>

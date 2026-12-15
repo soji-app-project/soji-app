@@ -167,7 +167,11 @@ describe('到着から確定までの流れ', () => {
     clock.current = NOW + 95 * MINUTE
     await checkOut.execute({ workerId: 'worker-1', assignmentId: 'assignment-1', outcome: 'done' })
 
-    const result = await review.execute({ assignmentId: 'assignment-1', decision: 'partial' })
+    const result = await review.execute({
+      assignmentId: 'assignment-1',
+      decision: 'partial',
+      companyId: null,
+    })
 
     expect(result.ok && result.value).toMatchObject({
       status: 'approved',
@@ -184,7 +188,11 @@ describe('到着から確定までの流れ', () => {
     await checkOut.execute({ workerId: 'worker-1', assignmentId: 'assignment-1', outcome: 'done' })
     clock.current = NOW + 110 * MINUTE
 
-    const result = await review.execute({ assignmentId: 'assignment-1', decision: 'partial' })
+    const result = await review.execute({
+      assignmentId: 'assignment-1',
+      decision: 'partial',
+      companyId: null,
+    })
 
     expect(result).toEqual({ ok: false, error: 'INVALID_STATUS' })
     expect(await assignments.findById('assignment-1')).toMatchObject({

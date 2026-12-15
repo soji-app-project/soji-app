@@ -1,12 +1,17 @@
-import type { Clock, IdGenerator } from '@/application/ports'
+import type { Clock, IdGenerator, PasswordHasher, SessionTokens } from '@/application/ports'
 import { holdsSeat, type Assignment, type AssignmentStatus } from '@/domain/assignment'
+import type { Company, CompanySession } from '@/domain/company'
 import type { Mission } from '@/domain/mission'
 import type {
   AddAssignmentResult,
   AssignmentRepository,
+  CompanyRepository,
+  CompanySessionRepository,
   MissionRepository,
+  VenueRepository,
   WorkerRepository,
 } from '@/domain/repositories'
+import type { Venue } from '@/domain/venue'
 import type { Worker } from '@/domain/worker'
 
 // ユースケースのテストで使う、メモリ上のリポジトリ（モックではなく動く実装）
@@ -33,6 +38,98 @@ export class InMemoryMissionRepository implements MissionRepository {
 
   async addMissing(missions: Mission[]): Promise<void> {
     for (const m of missions) if (!this.items.has(m.id)) this.items.set(m.id, m)
+  }
+
+  // 応募の有無は、テストの側で hasApplicants に入れて知らせる
+  readonly hasApplicants = new Set<string>()
+
+  async replaceIfNoApplicants(mission: Mission): Promise<boolean> {
+    if (!this.items.has(mission.id) || this.hasApplicants.has(mission.id)) return false
+    this.items.set(mission.id, mission)
+    return true
+  }
+
+  async close(id: string, closedAt: number): Promise<boolean> {
+    const found = this.items.get(id)
+    if (!found || found.closedAt !== null) return false
+    this.items.set(id, { ...found, closedAt })
+    return true
+  }
+}
+
+export class InMemoryCompanyRepository implements CompanyRepository {
+  readonly items = new Map<string, Company>()
+
+  async findById(id: string): Promise<Company | null> {
+    return this.items.get(id) ?? null
+  }
+
+  async findByEmail(email: string): Promise<Company | null> {
+    return [...this.items.values()].find((c) => c.email === email) ?? null
+  }
+
+  async add(company: Company): Promise<boolean> {
+    if (await this.findByEmail(company.email)) return false
+    this.items.set(company.id, company)
+    return true
+  }
+
+  async save(company: Company): Promise<void> {
+    this.items.set(company.id, company)
+  }
+}
+
+export class InMemoryCompanySessionRepository implements CompanySessionRepository {
+  readonly items = new Map<string, CompanySession>()
+
+  async add(session: CompanySession): Promise<void> {
+    this.items.set(session.tokenHash, session)
+  }
+
+  async findByTokenHash(tokenHash: string): Promise<CompanySession | null> {
+    return this.items.get(tokenHash) ?? null
+  }
+
+  async remove(tokenHash: string): Promise<void> {
+    this.items.delete(tokenHash)
+  }
+}
+
+export class InMemoryVenueRepository implements VenueRepository {
+  readonly items = new Map<string, Venue>()
+
+  constructor(initial: Venue[] = []) {
+    for (const v of initial) this.items.set(v.id, v)
+  }
+
+  async add(venue: Venue): Promise<void> {
+    this.items.set(venue.id, venue)
+  }
+
+  async findById(id: string): Promise<Venue | null> {
+    return this.items.get(id) ?? null
+  }
+
+  async listByCompany(companyId: string): Promise<Venue[]> {
+    return [...this.items.values()].filter((v) => v.companyId === companyId)
+  }
+}
+
+// テスト用: 計算の重いハッシュの代わりに、読める形で持つ
+export const plainHasher: PasswordHasher = {
+  hash: async (password) => ({ hash: `hash:${password}`, salt: 'salt' }),
+  verify: async (password, hash) => hash === `hash:${password}`,
+}
+
+export class SequentialTokens implements SessionTokens {
+  private n = 0
+  async issue(): Promise<{ token: string; tokenHash: string }> {
+    this.n += 1
+    const token = `token-${this.n}`
+    return { token, tokenHash: `hashed:${token}` }
+  }
+  async hashOf(token: string): Promise<string> {
+    return `hashed:${token}`
   }
 }
 

@@ -15,6 +15,15 @@ const MESSAGES: Record<ErrorCode, string> = {
   WRONG_CODE: 'コードが違います。QR を読み取り直すか、コードを確かめて入力し直してください',
   TOO_EARLY: '到着の受付は開始 30 分前からです',
   ENDED: 'この案件は終了しました',
+  UNAUTHORIZED: 'ログインの有効期限が切れました。もう一度ログインしてください',
+  INVITE_REQUIRED: '登録コードが正しくありません。運営からお知らせしたコードをご確認ください',
+  EMAIL_TAKEN: 'このメールアドレスはすでに登録されています',
+  INVALID_CREDENTIALS: 'メールアドレスまたはパスワードが正しくありません',
+  LOCKED: '続けて間違えたため、ログインを一時的に止めています。15 分ほど待ってからお試しください',
+  HAS_APPLICANTS: 'すでに応募した方がいるため、内容を変更できません',
+  START_TOO_SOON: '開始時刻は、いまから 1 時間以上あとにしてください',
+  DURATION_OUT_OF_RANGE: '作業時間は 30 分以上 6 時間以内にしてください',
+  REWARD_BELOW_MINIMUM: '報酬が、時給に直したときの下限を下回っています',
   INTERNAL: '通信に失敗しました。電波の良い場所でもう一度お試しください',
 }
 

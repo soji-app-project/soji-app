@@ -1,4 +1,4 @@
-import { asc, eq, gt, inArray } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
 import type { Mission } from '@/domain/mission'
 import { isRank } from '@/domain/rank'
 import type { MissionRepository } from '@/domain/repositories'
@@ -40,5 +40,30 @@ export class D1MissionRepository implements MissionRepository {
     for (const item of items) {
       await this.db.insert(missions).values(item).onConflictDoNothing()
     }
+  }
+
+  async replaceIfNoApplicants(mission: Mission): Promise<boolean> {
+    const { id, ...rest } = mission
+    // 応募の有無の確認と置き換えを 1 文で行う
+    const updated = await this.db
+      .update(missions)
+      .set(rest)
+      .where(
+        and(
+          eq(missions.id, id),
+          sql`NOT EXISTS (SELECT 1 FROM assignments WHERE mission_id = ${id} AND status <> 'cancelled')`,
+        ),
+      )
+      .returning({ id: missions.id })
+    return updated.length > 0
+  }
+
+  async close(id: string, closedAt: number): Promise<boolean> {
+    const updated = await this.db
+      .update(missions)
+      .set({ closedAt })
+      .where(and(eq(missions.id, id), isNull(missions.closedAt)))
+      .returning({ id: missions.id })
+    return updated.length > 0
   }
 }

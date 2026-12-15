@@ -1,5 +1,7 @@
 import type { Assignment, AssignmentStatus } from './assignment'
+import type { Company, CompanySession } from './company'
 import type { Mission } from './mission'
+import type { Venue } from './venue'
 import type { Worker } from './worker'
 
 export interface MissionRepository {
@@ -9,6 +11,31 @@ export interface MissionRepository {
   findByIds(ids: string[]): Promise<Mission[]>
   // 同じ ID の案件がすでにあれば、その案件は入れずに残す
   addMissing(missions: Mission[]): Promise<void>
+  // 枠を使っている応募が 1 件も無いときだけ内容を置き換える（置き換えたら true）
+  // （確認から保存までのあいだに応募が入っても、応募した人の条件が変わらないようにする）
+  replaceIfNoApplicants(mission: Mission): Promise<boolean>
+  // 締め切られていないときだけ締め切る（締め切ったら true）
+  close(id: string, closedAt: number): Promise<boolean>
+}
+
+export interface CompanyRepository {
+  findById(id: string): Promise<Company | null>
+  findByEmail(email: string): Promise<Company | null>
+  // 同じメールアドレスの企業がすでにあれば登録せずに false を返す
+  add(company: Company): Promise<boolean>
+  save(company: Company): Promise<void>
+}
+
+export interface CompanySessionRepository {
+  add(session: CompanySession): Promise<void>
+  findByTokenHash(tokenHash: string): Promise<CompanySession | null>
+  remove(tokenHash: string): Promise<void>
+}
+
+export interface VenueRepository {
+  add(venue: Venue): Promise<void>
+  findById(id: string): Promise<Venue | null>
+  listByCompany(companyId: string): Promise<Venue[]>
 }
 
 export interface AssignmentRepository {

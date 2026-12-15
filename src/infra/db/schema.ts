@@ -27,8 +27,60 @@ export const missions = sqliteTable(
     endsAt: integer('ends_at').notNull(),
     capacity: integer('capacity').notNull(),
     checkinCode: text('checkin_code').notNull(),
+    companyId: text('company_id'),
+    closedAt: integer('closed_at'),
   },
-  (t) => [index('missions_ends_at_idx').on(t.endsAt)],
+  (t) => [
+    index('missions_ends_at_idx').on(t.endsAt),
+    index('missions_company_idx').on(t.companyId),
+  ],
+)
+
+export const companies = sqliteTable(
+  'companies',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    email: text('email').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    passwordSalt: text('password_salt').notNull(),
+    failedLogins: integer('failed_logins').notNull().default(0),
+    lockedUntil: integer('locked_until'),
+    createdAt: integer('created_at').notNull(),
+  },
+  // 同じメールアドレスでの二重登録を DB でも防ぐ
+  (t) => [uniqueIndex('companies_email_uq').on(t.email)],
+)
+
+export const companySessions = sqliteTable(
+  'company_sessions',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    companyId: text('company_id')
+      .notNull()
+      .references(() => companies.id),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (t) => [index('company_sessions_company_idx').on(t.companyId)],
+)
+
+export const venues = sqliteTable(
+  'venues',
+  {
+    id: text('id').primaryKey(),
+    companyId: text('company_id')
+      .notNull()
+      .references(() => companies.id),
+    name: text('name').notNull(),
+    address: text('address').notNull(),
+    area: text('area').notNull(),
+    nearestStation: text('nearest_station').notNull(),
+    walkMinutes: integer('walk_minutes').notNull(),
+    lat: real('lat').notNull(),
+    lng: real('lng').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('venues_company_idx').on(t.companyId)],
 )
 
 export const assignments = sqliteTable(

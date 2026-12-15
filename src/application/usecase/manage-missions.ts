@@ -1,0 +1,103 @@
+import {
+  judgeMissionChange,
+  judgeMissionClose,
+  judgeMissionDraft,
+  type Mission,
+  type MissionChangeError,
+  type MissionDraft,
+  type MissionDraftError,
+} from '@/domain/mission'
+import type {
+  AssignmentRepository,
+  MissionRepository,
+  VenueRepository,
+} from '@/domain/repositories'
+import { err, ok, type Result } from '@/domain/result'
+import type { Clock, IdGenerator } from '../ports'
+
+// 企業側: 登録済みの店舗を選んで案件を掲載する
+export class CreateMission {
+  constructor(
+    private readonly missions: MissionRepository,
+    private readonly venues: VenueRepository,
+    private readonly clock: Clock,
+    private readonly ids: IdGenerator,
+  ) {}
+
+  async execute(input: {
+    companyId: string
+    venueId: string
+    draft: MissionDraft
+  }): Promise<Result<Mission, MissionDraftError | 'NOT_FOUND'>> {
+    const venue = await this.venues.findById(input.venueId)
+    // ほかの企業の店舗は、無いものとして扱う
+    if (!venue || venue.companyId !== input.companyId) return err('NOT_FOUND')
+    const problem = judgeMissionDraft(input.draft, this.clock.now())
+    if (problem) return err(problem)
+    const mission: Mission = {
+      ...input.draft,
+      id: this.ids.next(),
+      companyName: venue.name,
+      area: venue.area,
+      address: venue.address,
+      nearestStation: venue.nearestStation,
+      walkMinutes: venue.walkMinutes,
+      lat: venue.lat,
+      lng: venue.lng,
+      // 到着確認コードは推測できない値にする
+      checkinCode: this.ids.next().replace(/-/g, '').slice(0, 6).toUpperCase(),
+      companyId: input.companyId,
+      closedAt: null,
+    }
+    await this.missions.addMissing([mission])
+    return ok(mission)
+  }
+}
+
+// 企業側: 応募が入る前の案件の内容を変える（場所は変えられない）
+export class UpdateMission {
+  constructor(
+    private readonly missions: MissionRepository,
+    private readonly assignments: AssignmentRepository,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(input: {
+    companyId: string
+    missionId: string
+    draft: MissionDraft
+  }): Promise<Result<Mission, MissionDraftError | MissionChangeError | 'NOT_FOUND'>> {
+    const now = this.clock.now()
+    const mission = await this.missions.findById(input.missionId)
+    if (!mission || mission.companyId !== input.companyId) return err('NOT_FOUND')
+    const counts = await this.assignments.countByMissions([mission.id])
+    const blocked = judgeMissionChange(mission, counts.get(mission.id) ?? 0, now)
+    if (blocked) return err(blocked)
+    const problem = judgeMissionDraft(input.draft, now)
+    if (problem) return err(problem)
+    const next: Mission = { ...mission, ...input.draft }
+    // 確認のあとに応募が入っていたら、置き換えずに失敗として返す
+    return (await this.missions.replaceIfNoApplicants(next)) ? ok(next) : err('HAS_APPLICANTS')
+  }
+}
+
+// 企業側: 募集を締め切る（応募済みの人の予定は残る）
+export class CloseMission {
+  constructor(
+    private readonly missions: MissionRepository,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(input: {
+    companyId: string
+    missionId: string
+  }): Promise<Result<Mission, 'NOT_FOUND' | 'ENDED' | 'CLOSED'>> {
+    const now = this.clock.now()
+    const mission = await this.missions.findById(input.missionId)
+    if (!mission || mission.companyId !== input.companyId) return err('NOT_FOUND')
+    const blocked = judgeMissionClose(mission, now)
+    if (blocked) return err(blocked)
+    if (!(await this.missions.close(mission.id, now))) return err('CLOSED')
+    return ok({ ...mission, closedAt: now })
+  }
+}

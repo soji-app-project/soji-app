@@ -22,11 +22,14 @@ export class ReviewAssignment {
   async execute(input: {
     assignmentId: string
     decision: 'approve' | 'partial'
+    // 操作している企業（見本の案件を扱う運営の画面からは null）
+    companyId: string | null
   }): Promise<Result<Assignment, ReviewError | 'NOT_FOUND'>> {
     const found = await this.assignments.findById(input.assignmentId)
     if (!found) return err('NOT_FOUND')
     const mission = await this.missions.findById(found.missionId)
-    if (!mission) return err('NOT_FOUND')
+    // ほかの企業の案件は、無いものとして扱う
+    if (!mission || mission.companyId !== input.companyId) return err('NOT_FOUND')
     const now = this.clock.now()
     // 自動確定の時刻を過ぎていれば、先に確定として扱う（過ぎたあとは変えられない）
     const assignment = settle(found, mission, now)

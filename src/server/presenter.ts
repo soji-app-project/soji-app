@@ -1,7 +1,15 @@
 import type { SiteMission } from '@/application/usecase/list-site-missions'
-import type { AssignmentDto, MissionDto, SiteMissionDto } from '@/contract/api'
+import type {
+  AssignmentDto,
+  CompanyDto,
+  MissionDto,
+  SiteMissionDto,
+  VenueDto,
+} from '@/contract/api'
 import { autoApprovalDueAt, type Assignment } from '@/domain/assignment'
+import type { Company } from '@/domain/company'
 import type { Mission } from '@/domain/mission'
+import type { Venue } from '@/domain/venue'
 
 // ワーカー向けの形には到着確認コードを含めない
 export function toMissionDto(mission: Mission, appliedCount: number): MissionDto {
@@ -23,6 +31,7 @@ export function toMissionDto(mission: Mission, appliedCount: number): MissionDto
     endsAt: mission.endsAt,
     capacity: mission.capacity,
     appliedCount,
+    closedAt: mission.closedAt,
   }
 }
 
@@ -35,6 +44,23 @@ export function toSiteMissionDto(site: SiteMission): SiteMissionDto {
       workerName: worker.name,
       workerRank: worker.rank,
     })),
+  }
+}
+
+export function toCompanyDto(company: Company): CompanyDto {
+  return { id: company.id, name: company.name, email: company.email }
+}
+
+export function toVenueDto(venue: Venue): VenueDto {
+  return {
+    id: venue.id,
+    name: venue.name,
+    address: venue.address,
+    area: venue.area,
+    nearestStation: venue.nearestStation,
+    walkMinutes: venue.walkMinutes,
+    lat: venue.lat,
+    lng: venue.lng,
   }
 }
 

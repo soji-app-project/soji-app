@@ -16,6 +16,7 @@ export interface SiteMission {
 }
 
 // 企業側: 掲載中の案件と、案件ごとのワーカーの状況
+// companyId にはログイン中の企業を渡す。null を渡すと、どの企業のものでもない見本の案件だけを返す
 export class ListSiteMissions {
   constructor(
     private readonly missions: MissionRepository,
@@ -24,7 +25,7 @@ export class ListSiteMissions {
     private readonly clock: Clock,
   ) {}
 
-  async execute(): Promise<SiteMission[]> {
+  async execute(companyId: string | null): Promise<SiteMission[]> {
     const now = this.clock.now()
     // 終わっていない案件に加えて、作業中・承認待ちの人が残る案件は終了後も出す
     // （退勤が遅れても、企業が確認できないまま自動で確定しないように）
@@ -34,7 +35,9 @@ export class ListSiteMissions {
     const lingering = await this.missions.findByIds([
       ...new Set(unsettled.map((a) => a.missionId).filter((id) => !currentIds.has(id))),
     ])
-    const missions = [...lingering, ...current].sort((a, b) => a.startsAt - b.startsAt)
+    const missions = [...lingering, ...current]
+      .filter((m) => m.companyId === companyId)
+      .sort((a, b) => a.startsAt - b.startsAt)
     const all = await this.assignments.findByMissions(missions.map((m) => m.id))
     const workers = await this.workers.findByIds([...new Set(all.map((a) => a.workerId))])
     const workerById = new Map(workers.map((w) => [w.id, w]))

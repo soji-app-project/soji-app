@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import { buildMission, HOUR, MINUTE, NOW } from '@/testing/fixtures'
+import {
+  isOpenForApplication,
+  judgeMissionChange,
+  judgeMissionClose,
+  judgeMissionDraft,
+  minimumRewardYen,
+  MIN_HOURLY_YEN,
+  MISSION_LEAD_MS,
+  MISSION_MAX_MS,
+  MISSION_MIN_MS,
+  type MissionDraft,
+} from './mission'
+
+const draft = (overrides: Partial<MissionDraft> = {}): MissionDraft => ({
+  siteName: '本館 2F',
+  title: '客室清掃',
+  description: '客室の清掃',
+  rewardYen: 6000,
+  requiredRank: 'C',
+  startsAt: NOW + 2 * HOUR,
+  endsAt: NOW + 5 * HOUR,
+  capacity: 2,
+  ...overrides,
+})
+
+describe('minimumRewardYen', () => {
+  it('正常系: 時給の下限に作業時間を掛け、1 円未満を切り上げること', () => {
+    expect(minimumRewardYen(0, 3 * HOUR)).toBe(MIN_HOURLY_YEN * 3)
+    expect(minimumRewardYen(0, 50 * MINUTE)).toBe(Math.ceil((MIN_HOURLY_YEN * 50) / 60))
+  })
+})
+
+describe('judgeMissionDraft', () => {
+  it('正常系: 決まりに合う内容の場合、null を返すこと', () => {
+    expect(judgeMissionDraft(draft(), NOW)).toBeNull()
+  })
+
+  it('境界値: 開始が掲載の期限ちょうどなら通り、1 ミリ秒でも早いと START_TOO_SOON になること', () => {
+    const at = (startsAt: number) => draft({ startsAt, endsAt: startsAt + 3 * HOUR })
+
+    expect(judgeMissionDraft(at(NOW + MISSION_LEAD_MS), NOW)).toBeNull()
+    expect(judgeMissionDraft(at(NOW + MISSION_LEAD_MS - 1), NOW)).toBe('START_TOO_SOON')
+  })
+
+  it('境界値: 作業時間が下限・上限ちょうどなら通り、外れると DURATION_OUT_OF_RANGE になること', () => {
+    const startsAt = NOW + 2 * HOUR
+    const lasting = (ms: number) => draft({ startsAt, endsAt: startsAt + ms, rewardYen: 100_000 })
+
+    expect(judgeMissionDraft(lasting(MISSION_MIN_MS), NOW)).toBeNull()
+    expect(judgeMissionDraft(lasting(MISSION_MAX_MS), NOW)).toBeNull()
+    expect(judgeMissionDraft(lasting(MISSION_MIN_MS - 1), NOW)).toBe('DURATION_OUT_OF_RANGE')
+    expect(judgeMissionDraft(lasting(MISSION_MAX_MS + 1), NOW)).toBe('DURATION_OUT_OF_RANGE')
+  })
+
+  it('異常系: 終了が開始より前の場合、DURATION_OUT_OF_RANGE になること', () => {
+    expect(judgeMissionDraft(draft({ endsAt: NOW + HOUR }), NOW)).toBe('DURATION_OUT_OF_RANGE')
+  })
+
+  it('境界値: 報酬が下限ちょうどなら通り、1 円でも下回ると REWARD_BELOW_MINIMUM になること', () => {
+    const minimum = minimumRewardYen(NOW + 2 * HOUR, NOW + 5 * HOUR)
+
+    expect(judgeMissionDraft(draft({ rewardYen: minimum }), NOW)).toBeNull()
+    expect(judgeMissionDraft(draft({ rewardYen: minimum - 1 }), NOW)).toBe('REWARD_BELOW_MINIMUM')
+  })
+})
+
+describe('judgeMissionChange', () => {
+  const mission = buildMission()
+
+  it('正常系: 開始前で、締め切っておらず、応募が無い場合、変更できること', () => {
+    expect(judgeMissionChange(mission, 0, NOW)).toBeNull()
+  })
+
+  it('異常系: 応募した人が 1 人でもいる場合、HAS_APPLICANTS になること', () => {
+    expect(judgeMissionChange(mission, 1, NOW)).toBe('HAS_APPLICANTS')
+  })
+
+  it('異常系: 締め切った案件は CLOSED、開始時刻を過ぎた案件は ENDED になること', () => {
+    expect(judgeMissionChange({ ...mission, closedAt: NOW - 1 }, 0, NOW)).toBe('CLOSED')
+    expect(judgeMissionChange(mission, 0, mission.startsAt)).toBe('ENDED')
+  })
+})
+
+describe('judgeMissionClose', () => {
+  const mission = buildMission()
+
+  it('正常系: 開始前でまだ締め切っていない場合、締め切れること', () => {
+    expect(judgeMissionClose(mission, NOW)).toBeNull()
+  })
+
+  it('異常系: すでに締め切った案件は CLOSED、開始時刻を過ぎた案件は ENDED になること', () => {
+    expect(judgeMissionClose({ ...mission, closedAt: NOW - 1 }, NOW)).toBe('CLOSED')
+    expect(judgeMissionClose(mission, mission.startsAt)).toBe('ENDED')
+  })
+})
+
+describe('isOpenForApplication（募集の締め切り）', () => {
+  it('異常系: 企業が締め切った案件は、開始前でも応募を受け付けないこと', () => {
+    expect(isOpenForApplication(buildMission({ closedAt: NOW - 1 }), NOW)).toBe(false)
+  })
+})

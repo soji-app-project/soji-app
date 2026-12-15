@@ -1,7 +1,12 @@
 import { zValidator } from '@hono/zod-validator'
-import { Hono, type MiddlewareHandler } from 'hono'
-import { getCookie, setCookie } from 'hono/cookie'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import {
+  companyLoginBodySchema,
+  companyRegisterBodySchema,
+  missionCreateBodySchema,
+  missionDraftBodySchema,
+  venueBodySchema,
   checkInBodySchema,
   checkOutBodySchema,
   reviewBodySchema,
@@ -14,14 +19,26 @@ import {
   type WorkerDto,
 } from '@/contract/api'
 import type { GeoBounds, GeoPoint } from '@/domain/geo'
+import type { SignedIn } from '@/application/usecase/company-account'
+import type { Company } from '@/domain/company'
 import type { Worker } from '@/domain/worker'
 import { createContainer, type Container } from './container'
 import type { Env } from './env'
-import { toAssignmentDto, toMissionDto, toSiteMissionDto } from './presenter'
+import {
+  toAssignmentDto,
+  toCompanyDto,
+  toMissionDto,
+  toSiteMissionDto,
+  toVenueDto,
+} from './presenter'
 
-type AppEnv = { Bindings: Env; Variables: { container: Container; worker: Worker } }
+type AppEnv = {
+  Bindings: Env
+  Variables: { container: Container; worker: Worker; company: Company }
+}
 
 const WORKER_COOKIE = 'soji_worker'
+const COMPANY_COOKIE = 'soji_company'
 const YEAR_SECONDS = 60 * 60 * 24 * 365
 const LOCAL_HOSTS = ['localhost', '127.0.0.1']
 
@@ -36,7 +53,7 @@ const toBounds = ([west = 0, south = 0, east = 0, north = 0]: number[]): GeoBoun
 })
 const toPoint = ([lat = 0, lng = 0]: number[]): GeoPoint => ({ lat, lng })
 
-const STATUS_BY_ERROR: Record<ErrorCode, 400 | 404 | 409 | 500> = {
+const STATUS_BY_ERROR: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500> = {
   NOT_FOUND: 404,
   BAD_REQUEST: 400,
   CLOSED: 409,
@@ -50,6 +67,15 @@ const STATUS_BY_ERROR: Record<ErrorCode, 400 | 404 | 409 | 500> = {
   WRONG_CODE: 400,
   TOO_EARLY: 409,
   ENDED: 409,
+  UNAUTHORIZED: 401,
+  INVITE_REQUIRED: 403,
+  EMAIL_TAKEN: 409,
+  INVALID_CREDENTIALS: 401,
+  LOCKED: 429,
+  HAS_APPLICANTS: 409,
+  START_TOO_SOON: 400,
+  DURATION_OUT_OF_RANGE: 400,
+  REWARD_BELOW_MINIMUM: 400,
   INTERNAL: 500,
 }
 
@@ -209,7 +235,7 @@ export function createApp() {
   })
 
   app.get('/site/missions', async (c) => {
-    const found = await c.get('container').listSiteMissions.execute()
+    const found = await c.get('container').listSiteMissions.execute(null)
     const missions: SiteMissionDto[] = found.map(toSiteMissionDto)
     return c.json({ missions })
   })
@@ -222,6 +248,141 @@ export function createApp() {
       const result = await c.get('container').reviewAssignment.execute({
         assignmentId: c.req.param('id'),
         decision: c.req.valid('json').decision,
+        companyId: null,
+      })
+      if (!result.ok) return fail(result.error)
+      return c.json({ assignment: toAssignmentDto(result.value) })
+    },
+  )
+
+  // ---- 企業の管理画面 ----
+  const isSecure = (url: string): boolean => new URL(url).protocol === 'https:'
+  const badRequest = (r: { success: boolean }) => (r.success ? undefined : fail('BAD_REQUEST'))
+
+  const signIn = (c: Context<AppEnv>, signedIn: SignedIn, status: 200 | 201) => {
+    setCookie(c, COMPANY_COOKIE, signedIn.token, {
+      httpOnly: true,
+      secure: isSecure(c.req.url),
+      sameSite: 'Lax',
+      path: '/',
+      expires: new Date(signedIn.expiresAt),
+    })
+    return c.json({ company: toCompanyDto(signedIn.company) }, status)
+  }
+
+  // アカウントを作れるのは、運営から登録コードを受け取った企業だけ
+  // （コードが未設定のときは、手元の開発サーバからの呼び出しだけを通す）
+  app.post(
+    '/company/register',
+    zValidator('json', companyRegisterBodySchema, badRequest),
+    async (c) => {
+      const body = c.req.valid('json')
+      const code = c.env.COMPANY_INVITE_CODE ?? c.env.SITE_KEY
+      const allowed = code
+        ? body.inviteCode === code
+        : LOCAL_HOSTS.includes(new URL(c.req.url).hostname)
+      if (!allowed) return fail('INVITE_REQUIRED')
+      const result = await c.get('container').registerCompany.execute(body)
+      if (!result.ok) return fail(result.error)
+      return signIn(c, result.value, 201)
+    },
+  )
+
+  app.post('/company/login', zValidator('json', companyLoginBodySchema, badRequest), async (c) => {
+    const result = await c.get('container').loginCompany.execute(c.req.valid('json'))
+    if (!result.ok) return fail(result.error)
+    return signIn(c, result.value, 200)
+  })
+
+  app.post('/company/logout', async (c) => {
+    await c.get('container').logoutCompany.execute(getCookie(c, COMPANY_COOKIE))
+    deleteCookie(c, COMPANY_COOKIE, { path: '/' })
+    return c.json({ ok: true })
+  })
+
+  // ここから下の企業向けの API は、ログイン中の企業だけが使える
+  const requireCompany: MiddlewareHandler<AppEnv> = async (c, next) => {
+    const company = await c
+      .get('container')
+      .authenticateCompany.execute(getCookie(c, COMPANY_COOKIE))
+    if (!company) return fail('UNAUTHORIZED')
+    c.set('company', company)
+    await next()
+  }
+  for (const path of [
+    '/company/me',
+    '/company/venues',
+    '/company/missions',
+    '/company/missions/*',
+    '/company/assignments/*',
+  ]) {
+    app.use(path, requireCompany)
+  }
+
+  app.get('/company/me', (c) => c.json({ company: toCompanyDto(c.get('company')) }))
+
+  app.get('/company/venues', async (c) => {
+    const found = await c.get('container').listVenues.execute(c.get('company').id)
+    return c.json({ venues: found.map(toVenueDto) })
+  })
+
+  app.post('/company/venues', zValidator('json', venueBodySchema, badRequest), async (c) => {
+    const venue = await c
+      .get('container')
+      .createVenue.execute(c.get('company').id, c.req.valid('json'))
+    return c.json({ venue: toVenueDto(venue) }, 201)
+  })
+
+  app.get('/company/missions', async (c) => {
+    const found = await c.get('container').listSiteMissions.execute(c.get('company').id)
+    const missions: SiteMissionDto[] = found.map(toSiteMissionDto)
+    return c.json({ missions })
+  })
+
+  app.post(
+    '/company/missions',
+    zValidator('json', missionCreateBodySchema, badRequest),
+    async (c) => {
+      const { venueId, ...draft } = c.req.valid('json')
+      const result = await c
+        .get('container')
+        .createMission.execute({ companyId: c.get('company').id, venueId, draft })
+      if (!result.ok) return fail(result.error)
+      return c.json({ mission: toMissionDto(result.value, 0) }, 201)
+    },
+  )
+
+  app.put(
+    '/company/missions/:id',
+    zValidator('json', missionDraftBodySchema, badRequest),
+    async (c) => {
+      const result = await c.get('container').updateMission.execute({
+        companyId: c.get('company').id,
+        missionId: c.req.param('id'),
+        draft: c.req.valid('json'),
+      })
+      if (!result.ok) return fail(result.error)
+      return c.json({ mission: toMissionDto(result.value, 0) })
+    },
+  )
+
+  app.post('/company/missions/:id/close', async (c) => {
+    const result = await c.get('container').closeMission.execute({
+      companyId: c.get('company').id,
+      missionId: c.req.param('id'),
+    })
+    if (!result.ok) return fail(result.error)
+    return c.json({ ok: true })
+  })
+
+  app.post(
+    '/company/assignments/:id/review',
+    zValidator('json', reviewBodySchema, badRequest),
+    async (c) => {
+      const result = await c.get('container').reviewAssignment.execute({
+        assignmentId: c.req.param('id'),
+        decision: c.req.valid('json').decision,
+        companyId: c.get('company').id,
       })
       if (!result.ok) return fail(result.error)
       return c.json({ assignment: toAssignmentDto(result.value) })

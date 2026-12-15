@@ -1,4 +1,12 @@
 import { CancelAssignment } from '@/application/usecase/cancel-assignment'
+import {
+  AuthenticateCompany,
+  LoginCompany,
+  LogoutCompany,
+  RegisterCompany,
+} from '@/application/usecase/company-account'
+import { CloseMission, CreateMission, UpdateMission } from '@/application/usecase/manage-missions'
+import { CreateVenue, ListVenues } from '@/application/usecase/manage-venues'
 import { ReviewAssignment } from '@/application/usecase/review-assignment'
 import { ApplyToMission } from '@/application/usecase/apply-to-mission'
 import { CheckIn } from '@/application/usecase/check-in'
@@ -11,8 +19,11 @@ import { ListSiteMissions } from '@/application/usecase/list-site-missions'
 import { ReplenishDemoMissions } from '@/application/usecase/replenish-demo-missions'
 import { SearchMissions } from '@/application/usecase/search-missions'
 import { D1AssignmentRepository } from '@/gateway/assignment-repository'
+import { D1CompanyRepository, D1CompanySessionRepository } from '@/gateway/company-repository'
 import { D1MissionRepository } from '@/gateway/mission-repository'
+import { D1VenueRepository } from '@/gateway/venue-repository'
 import { D1WorkerRepository } from '@/gateway/worker-repository'
+import { pbkdf2Hasher, randomSessionTokens } from '@/infra/crypto'
 import { createDb } from '@/infra/db/client'
 import { systemClock, uuidGenerator } from '@/infra/system'
 import type { Env } from './env'
@@ -23,6 +34,11 @@ export function createContainer(env: Env) {
   const missions = new D1MissionRepository(db)
   const assignments = new D1AssignmentRepository(db)
   const workers = new D1WorkerRepository(db)
+  const companies = new D1CompanyRepository(db)
+  const sessions = new D1CompanySessionRepository(db)
+  const venues = new D1VenueRepository(db)
+  const hasher = pbkdf2Hasher
+  const tokens = randomSessionTokens
   const clock = systemClock
   const ids = uuidGenerator
   const listMyAssignments = new ListMyAssignments(missions, assignments, clock)
@@ -39,6 +55,15 @@ export function createContainer(env: Env) {
     reviewAssignment: new ReviewAssignment(missions, assignments, clock),
     listSiteMissions: new ListSiteMissions(missions, assignments, workers, clock),
     replenishDemoMissions: new ReplenishDemoMissions(missions, clock, ids),
+    registerCompany: new RegisterCompany(companies, sessions, hasher, tokens, clock, ids),
+    loginCompany: new LoginCompany(companies, sessions, hasher, tokens, clock),
+    authenticateCompany: new AuthenticateCompany(companies, sessions, tokens, clock),
+    logoutCompany: new LogoutCompany(sessions, tokens),
+    createVenue: new CreateVenue(venues, clock, ids),
+    listVenues: new ListVenues(venues),
+    createMission: new CreateMission(missions, venues, clock, ids),
+    updateMission: new UpdateMission(missions, assignments, clock),
+    closeMission: new CloseMission(missions, clock),
   }
 }
 

@@ -26,6 +26,8 @@ export function buildMission(overrides: Partial<Mission> = {}): Mission {
     endsAt: NOW + 5 * HOUR,
     capacity: 2,
     checkinCode: 'ABC123',
+    companyId: null,
+    closedAt: null,
     ...overrides,
   }
 }
