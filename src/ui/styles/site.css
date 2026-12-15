@@ -1,0 +1,215 @@
+/* 企業の管理画面で共通に使う部品（入力の用紙・項目・ボタン） */
+/* 決まり: 取り返しのつかない操作は確認の段を挟む。入力の決まりは項目のそばに書く（docs/DESIGN.md「企業の管理画面」） */
+.theme-site .sheet {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+  line-height: 1.7;
+}
+
+.theme-site .sheet__brand {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.theme-site .sheet__title {
+  font-size: 1.6em;
+  line-height: 1.3;
+}
+
+.theme-site .sheet__lead {
+  margin-top: var(--space-2);
+  color: var(--text-dim);
+}
+
+/* いま何段めにいるかの表示（入力 → 確認 → 完了） */
+.theme-site .stages {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.theme-site .stages__item {
+  flex: 1;
+  padding: var(--space-2) 0;
+  border-top: 4px solid var(--line);
+}
+
+.theme-site .stages__item[aria-current='step'],
+.theme-site .stages__item--done {
+  color: var(--accent);
+  border-top-color: var(--accent);
+}
+
+.theme-site .form {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.theme-site .field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.theme-site .field__label {
+  font-weight: 700;
+}
+
+.theme-site .field__hint {
+  font-size: 0.9em;
+  color: var(--text-dim);
+}
+
+.theme-site .field__input {
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-2) var(--space-3);
+  font-size: 1em;
+  color: var(--text);
+  background: var(--bg);
+  border: 2px solid var(--line-strong);
+  border-radius: 0;
+}
+
+.theme-site textarea.field__input {
+  min-height: 160px;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.theme-site .field__input:focus-visible {
+  border-color: var(--accent);
+}
+
+.theme-site .field__error,
+.theme-site .notice {
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.theme-site .notice {
+  padding: var(--space-3);
+  border: 2px solid var(--warn);
+}
+
+.theme-site .row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+/* 確認の段で見せる、入力した内容の一覧 */
+.theme-site .summary-list {
+  margin-top: var(--space-5);
+  border-top: 2px solid var(--line);
+}
+
+.theme-site .summary-list > div {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 2px solid var(--line);
+}
+
+.theme-site .summary-list dt {
+  color: var(--text-dim);
+}
+
+.theme-site .summary-list dd {
+  font-weight: 700;
+}
+
+/* 改行を入力のとおりに見せる項目（作業の内容） */
+.theme-site .summary-list__text {
+  white-space: pre-wrap;
+}
+
+.theme-site .summary-list__money {
+  font-size: 1.2em;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.theme-site .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.theme-site .sbtn {
+  display: inline-flex;
+  flex: 1 1 220px;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: var(--space-2) var(--space-5);
+  font-size: 1.1em;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.theme-site .sbtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.theme-site .sbtn--main {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 3px solid var(--accent);
+}
+
+.theme-site .sbtn--plain {
+  color: var(--accent);
+  background: var(--bg);
+  border: 3px solid var(--line-strong);
+}
+
+.theme-site .sbtn--danger {
+  color: var(--warn);
+  background: var(--bg);
+  border: 3px solid var(--warn);
+}
+
+.theme-site .sheet__foot {
+  margin-top: var(--space-5);
+}
+
+/* 読み込み中・空のときの文も、企業側では本文と同じ大きさで左にそろえる */
+.theme-site .state {
+  align-items: flex-start;
+  font-size: 1em;
+  text-align: left;
+}
+
+.theme-site .textlink {
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 560px) {
+  .theme-site .row2 {
+    grid-template-columns: 1fr;
+  }
+
+  .theme-site .summary-list > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+/* 確認の段の問いかけ */
+.theme-site .sheet__ask {
+  margin-top: var(--space-5);
+  font-size: 1.2em;
+  line-height: 1.5;
+}

@@ -74,6 +74,11 @@ onMounted(() => void me.run())
     <p class="note">
       いまはお試し用のアカウントです。この端末のブラウザでだけ記録が引き継がれます。
     </p>
+    <p class="note">
+      <RouterLink class="note__link" :to="{ name: 'company' }">
+        清掃を依頼する企業の方はこちら（企業管理画面）
+      </RouterLink>
+    </p>
   </template>
 </template>
 
@@ -183,5 +188,15 @@ onMounted(() => void me.run())
   margin-top: var(--space-4);
   font-size: 13px;
   color: var(--text-dim);
+}
+
+.note__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 </style>

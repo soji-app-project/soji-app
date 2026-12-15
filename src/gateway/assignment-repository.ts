@@ -1,8 +1,9 @@
 import { and, count, eq, inArray, ne, sql } from 'drizzle-orm'
+import type { Mission } from '@/domain/mission'
 import type { Assignment, AssignmentStatus, CancelKind, WorkOutcome } from '@/domain/assignment'
 import type { AddAssignmentResult, AssignmentRepository } from '@/domain/repositories'
 import type { Db } from '@/infra/db/client'
-import { assignments } from '@/infra/db/schema'
+import { assignments, missions } from '@/infra/db/schema'
 
 type Row = typeof assignments.$inferSelect
 
@@ -79,8 +80,12 @@ export class D1AssignmentRepository implements AssignmentRepository {
     return new Map(rows.map((r) => [r.missionId, r.n]))
   }
 
-  async addIfVacant(assignment: Assignment, capacity: number): Promise<AddAssignmentResult> {
-    // 空きの確認と登録を 1 文で行う（二重応募は一意制約に当たって登録されない）
+  async addIfVacant(
+    assignment: Assignment,
+    judged: Pick<Mission, 'capacity' | 'revision'>,
+  ): Promise<AddAssignmentResult> {
+    // 空き・版・締め切りの確認と登録を 1 文で行う（二重応募は一意制約に当たって登録されない）
+    // 定員は、いま DB にある値と比べる
     const result = await this.db.run(sql`
       INSERT INTO assignments (id, mission_id, worker_id, status, applied_at)
       SELECT ${assignment.id}, ${assignment.missionId}, ${assignment.workerId},
@@ -88,12 +93,23 @@ export class D1AssignmentRepository implements AssignmentRepository {
       WHERE (
         SELECT count(*) FROM assignments
         WHERE mission_id = ${assignment.missionId} AND status != 'cancelled'
-      ) < ${capacity}
+      ) < (SELECT capacity FROM missions WHERE id = ${assignment.missionId})
+      AND EXISTS (
+        SELECT 1 FROM missions
+        WHERE id = ${assignment.missionId} AND revision = ${judged.revision} AND closed_at IS NULL
+      )
       ON CONFLICT DO NOTHING
     `)
     if (result.meta.changes > 0) return 'ADDED'
     const mine = await this.findByWorkerAndMission(assignment.workerId, assignment.missionId)
-    return mine ? 'ALREADY_APPLIED' : 'FULL'
+    if (mine) return 'ALREADY_APPLIED'
+    const now = await this.db
+      .select({ revision: missions.revision, closedAt: missions.closedAt })
+      .from(missions)
+      .where(eq(missions.id, assignment.missionId))
+      .get()
+    if (!now || now.revision !== judged.revision) return 'CHANGED'
+    return now.closedAt !== null ? 'CLOSED' : 'FULL'
   }
 
   async transition(next: Assignment, from: AssignmentStatus): Promise<boolean> {

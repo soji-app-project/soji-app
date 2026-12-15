@@ -18,6 +18,26 @@ export const formatTime = (at: number): string => timeFormat.format(at)
 export const formatTimeRange = (startsAt: number, endsAt: number): string =>
   `${formatTime(startsAt)}–${formatTime(endsAt)}`
 
+const tokyoParts = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'Asia/Tokyo',
+})
+
+// 入力欄で使う日付（YYYY-MM-DD）と時刻（HH:MM）を、端末の時間帯に関係なく日本時間として扱う
+export function tokyoInputToEpoch(date: string, time: string): number {
+  return Date.parse(`${date}T${time}:00+09:00`)
+}
+
+export function epochToTokyoInput(at: number): { date: string; time: string } {
+  const part = Object.fromEntries(tokyoParts.formatToParts(at).map((p) => [p.type, p.value]))
+  return { date: `${part.year}-${part.month}-${part.day}`, time: `${part.hour}:${part.minute}` }
+}
+
 // 開始までの残り時間を短い言葉にする
 export function formatUntil(at: number, now: number): string {
   const minutes = Math.ceil((at - now) / 60_000)

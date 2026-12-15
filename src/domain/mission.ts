@@ -27,6 +27,8 @@ export interface Mission {
   companyId: string | null
   // 企業が募集を締め切った時刻（締め切っていなければ null）
   closedAt: number | null
+  // 内容の版。企業が内容を変えるたびに 1 つ進む（応募した人が見ていた内容と同じかを確かめるのに使う）
+  revision: number
 }
 
 export interface MissionFilter {
@@ -87,6 +89,7 @@ export const MISSION_MIN_MS = 30 * MINUTE_MS
 export const MISSION_MAX_MS = 6 * HOUR_MS
 // 報酬を時給に直したときの下限（東京都の最低賃金。改定のたびに直す）
 export const MIN_HOURLY_YEN = 1226
+export const MISSION_MIN_CAPACITY = 1
 export const MISSION_MAX_CAPACITY = 20
 
 // その時間帯の案件に付けられる報酬の下限（1 円未満は切り上げ）
@@ -94,7 +97,8 @@ export function minimumRewardYen(startsAt: number, endsAt: number): number {
   return Math.ceil((MIN_HOURLY_YEN * (endsAt - startsAt)) / HOUR_MS)
 }
 
-export type MissionDraftError = 'START_TOO_SOON' | 'DURATION_OUT_OF_RANGE' | 'REWARD_BELOW_MINIMUM'
+export type MissionDraftError =
+  'START_TOO_SOON' | 'DURATION_OUT_OF_RANGE' | 'REWARD_BELOW_MINIMUM' | 'CAPACITY_OUT_OF_RANGE'
 
 // 登録・変更の内容が決まりに合っているか（合っていれば null）
 export function judgeMissionDraft(draft: MissionDraft, now: number): MissionDraftError | null {
@@ -103,6 +107,8 @@ export function judgeMissionDraft(draft: MissionDraft, now: number): MissionDraf
   if (duration < MISSION_MIN_MS || duration > MISSION_MAX_MS) return 'DURATION_OUT_OF_RANGE'
   if (draft.rewardYen < minimumRewardYen(draft.startsAt, draft.endsAt))
     return 'REWARD_BELOW_MINIMUM'
+  if (draft.capacity < MISSION_MIN_CAPACITY || draft.capacity > MISSION_MAX_CAPACITY)
+    return 'CAPACITY_OUT_OF_RANGE'
   return null
 }
 
@@ -110,7 +116,7 @@ export type MissionChangeError = 'ENDED' | 'CLOSED' | 'HAS_APPLICANTS'
 
 // 企業が内容を変更できるか。応募した人がいる案件は、条件を後から変えられない
 export function judgeMissionChange(
-  mission: Mission,
+  mission: Pick<Mission, 'startsAt' | 'closedAt'>,
   appliedCount: number,
   now: number,
 ): MissionChangeError | null {
@@ -121,7 +127,10 @@ export function judgeMissionChange(
 }
 
 // 企業が募集を締め切れるか（締め切っても、応募済みの人の予定はそのまま残る）
-export function judgeMissionClose(mission: Mission, now: number): 'ENDED' | 'CLOSED' | null {
+export function judgeMissionClose(
+  mission: Pick<Mission, 'startsAt' | 'closedAt'>,
+  now: number,
+): 'ENDED' | 'CLOSED' | null {
   if (now >= mission.startsAt) return 'ENDED'
   if (mission.closedAt !== null) return 'CLOSED'
   return null

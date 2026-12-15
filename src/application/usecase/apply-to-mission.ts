@@ -25,12 +25,16 @@ export class ApplyToMission {
   async execute(input: {
     workerId: string
     missionId: string
-  }): Promise<Result<Assignment, ApplyError | 'NOT_FOUND'>> {
+    // ワーカーが画面で見ていた内容の版（渡されたときは、いまの版と同じかを確かめる）
+    revision?: number
+  }): Promise<Result<Assignment, ApplyError | 'NOT_FOUND' | 'CHANGED'>> {
     const [mission, worker] = await Promise.all([
       this.missions.findById(input.missionId),
       this.workers.findById(input.workerId),
     ])
     if (!mission || !worker) return err('NOT_FOUND')
+    // 見ていたあとに企業が内容を変えていたら、同意していない条件での応募になるので断る
+    if (input.revision !== undefined && input.revision !== mission.revision) return err('CHANGED')
     const facts = await loadApplicationFacts(
       { missions: this.missions, assignments: this.assignments },
       worker.id,
@@ -53,7 +57,7 @@ export class ApplyToMission {
       now,
     })
     // 上の判定のあとに別の応募が入った場合は、登録の時点でもう一度はじく
-    const added = await this.assignments.addIfVacant(assignment, mission.capacity)
+    const added = await this.assignments.addIfVacant(assignment, mission)
     if (added !== 'ADDED') return err(added)
     return ok(assignment)
   }

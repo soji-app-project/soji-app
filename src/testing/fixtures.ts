@@ -28,6 +28,7 @@ export function buildMission(overrides: Partial<Mission> = {}): Mission {
     checkinCode: 'ABC123',
     companyId: null,
     closedAt: null,
+    revision: 0,
     ...overrides,
   }
 }

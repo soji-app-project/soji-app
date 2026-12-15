@@ -8,6 +8,7 @@ import {
   minimumRewardYen,
   MIN_HOURLY_YEN,
   MISSION_LEAD_MS,
+  MISSION_MAX_CAPACITY,
   MISSION_MAX_MS,
   MISSION_MIN_MS,
   type MissionDraft,
@@ -63,6 +64,15 @@ describe('judgeMissionDraft', () => {
 
     expect(judgeMissionDraft(draft({ rewardYen: minimum }), NOW)).toBeNull()
     expect(judgeMissionDraft(draft({ rewardYen: minimum - 1 }), NOW)).toBe('REWARD_BELOW_MINIMUM')
+  })
+
+  it('境界値: 人数が 1 名と上限ちょうどなら通り、0 名と上限の 1 名上は CAPACITY_OUT_OF_RANGE になること', () => {
+    const with_ = (capacity: number) => judgeMissionDraft(draft({ capacity }), NOW)
+
+    expect(with_(1)).toBeNull()
+    expect(with_(MISSION_MAX_CAPACITY)).toBeNull()
+    expect(with_(0)).toBe('CAPACITY_OUT_OF_RANGE')
+    expect(with_(MISSION_MAX_CAPACITY + 1)).toBe('CAPACITY_OUT_OF_RANGE')
   })
 })
 

@@ -77,6 +77,21 @@ export class InMemoryCompanyRepository implements CompanyRepository {
   async save(company: Company): Promise<void> {
     this.items.set(company.id, company)
   }
+
+  async saveIfLoginStateIs(
+    next: Company,
+    previous: Pick<Company, 'failedLogins' | 'lockedUntil'>,
+  ): Promise<boolean> {
+    const found = this.items.get(next.id)
+    if (
+      !found ||
+      found.failedLogins !== previous.failedLogins ||
+      found.lockedUntil !== previous.lockedUntil
+    )
+      return false
+    this.items.set(next.id, next)
+    return true
+  }
 }
 
 export class InMemoryCompanySessionRepository implements CompanySessionRepository {
@@ -168,7 +183,10 @@ export class InMemoryAssignmentRepository implements AssignmentRepository {
     return counts
   }
 
-  async addIfVacant(assignment: Assignment, capacity: number): Promise<AddAssignmentResult> {
+  async addIfVacant(
+    assignment: Assignment,
+    { capacity }: Pick<Mission, 'capacity' | 'revision'>,
+  ): Promise<AddAssignmentResult> {
     if (await this.findByWorkerAndMission(assignment.workerId, assignment.missionId))
       return 'ALREADY_APPLIED'
     const counts = await this.countByMissions([assignment.missionId])

@@ -44,7 +44,7 @@ async function apply(): Promise<void> {
   applying.value = true
   applyError.value = null
   try {
-    await api.apply(props.id)
+    await api.apply(props.id, mission.value?.revision ?? 0)
     justApplied.value = true
   } catch (e) {
     applyError.value = messageFor(e)

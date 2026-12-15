@@ -1,20 +1,45 @@
 <script setup lang="ts">
 import QRCode from 'qrcode'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import type { CrewMemberDto, SiteMissionDto } from '@/contract/api'
 import { partialPayYen } from '@/domain/assignment'
-import { api } from '../api/client'
+import { judgeMissionChange, judgeMissionClose } from '@/domain/mission'
+import { api, ApiError } from '../api/client'
 import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
 import { useNow } from '../composables/use-now'
 import { formatDay, formatTime, formatTimeRange, formatYen } from '../lib/format'
 import { messageFor } from '../lib/messages'
 
-// 合言葉つきの URL（/site?key=...）で開く
+// 2 通りの開き方がある
+// - /company: ログインした企業が、自社の案件を見る
+// - /site?key=...: 運営が合言葉つきの URL で、見本の案件を見る
 const route = useRoute()
+const router = useRouter()
+const isCompany = route.name === 'company'
 const siteKey = typeof route.query.key === 'string' ? route.query.key : ''
-const list = useAsync(() => api.siteMissions(siteKey))
+
+// ログインが切れていたら、ログインの画面へ送る
+async function guarded<T>(task: () => Promise<T>): Promise<T> {
+  try {
+    return await task()
+  } catch (e) {
+    if (isCompany && e instanceof ApiError && e.code === 'UNAUTHORIZED')
+      await router.replace({ name: 'company-login' })
+    throw e
+  }
+}
+
+const list = useAsync(() =>
+  guarded(() => (isCompany ? api.companyMissions() : api.siteMissions(siteKey))),
+)
+const companyName = ref('')
+
+async function logout(): Promise<void> {
+  await api.companyLogout().catch(() => undefined)
+  await router.replace({ name: 'company-login' })
+}
 const now = useNow()
 
 const tab = ref<'status' | 'qr'>('status')
@@ -54,7 +79,9 @@ async function review(id: string, decision: 'approve' | 'partial'): Promise<void
   busyId.value = id
   reviewError.value = null
   try {
-    await api.review(siteKey, id, decision)
+    await guarded(() =>
+      isCompany ? api.companyReview(id, decision) : api.review(siteKey, id, decision),
+    )
     askingPartialId.value = null
   } catch (e) {
     reviewError.value = { id, message: messageFor(e) }
@@ -116,14 +143,42 @@ watch(missions, async (items) => {
   if (entries.length > 0) qrById.value = { ...qrById.value, ...Object.fromEntries(entries) }
 })
 
+// 募集の締め切り: 取り消せない操作なので、確認の段を挟む
+const askingCloseId = ref<string | null>(null)
+const closeError = ref<{ id: string; message: string } | null>(null)
+
+async function closeMission(id: string): Promise<void> {
+  if (busyId.value) return
+  busyId.value = id
+  closeError.value = null
+  try {
+    await guarded(() => api.closeMission(id))
+    askingCloseId.value = null
+  } catch (e) {
+    closeError.value = { id, message: messageFor(e) }
+  }
+  await list.run()
+  busyId.value = null
+}
+
+const canEdit = (m: SiteMissionDto): boolean =>
+  judgeMissionChange(m, m.appliedCount, now.value) === null
+const lockedByApplicants = (m: SiteMissionDto): boolean =>
+  judgeMissionChange(m, m.appliedCount, now.value) === 'HAS_APPLICANTS'
+const canClose = (m: SiteMissionDto): boolean => judgeMissionClose(m, now.value) === null
+
 const print = (): void => window.print()
 
 // 開いているあいだは 20 秒ごとに最新の状態にする
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void list.run()
+  if (isCompany)
+    void guarded(() => api.companyMe())
+      .then((me) => (companyName.value = me.company.name))
+      .catch(() => undefined)
   timer = setInterval(() => {
-    if (!busyId.value && !askingPartialId.value) void list.run()
+    if (!busyId.value && !askingPartialId.value && !askingCloseId.value) void list.run()
   }, 20_000)
 })
 onBeforeUnmount(() => clearInterval(timer))
@@ -132,8 +187,29 @@ onBeforeUnmount(() => clearInterval(timer))
 <template>
   <div class="page">
     <header class="top">
-      <p class="top__brand">SOJI 企業ページ（お試し版）</p>
+      <p class="top__brand">
+        {{ isCompany ? 'SOJI 企業管理画面' : 'SOJI 企業ページ（お試し版）' }}
+      </p>
       <h1 class="top__title">清掃の受付と確認</h1>
+      <div v-if="isCompany" class="top__bar">
+        <p class="top__company">{{ companyName }} 様</p>
+        <RouterLink class="btn btn--main cut top__action" :to="{ name: 'company-mission-new' }">
+          案件を登録する
+        </RouterLink>
+        <RouterLink
+          class="btn btn--plain cut-line cut-line--quiet top__action"
+          :to="{ name: 'company-venue-new' }"
+        >
+          店舗を登録する
+        </RouterLink>
+        <button
+          type="button"
+          class="btn btn--plain cut-line cut-line--quiet top__action top__action--away"
+          @click="logout"
+        >
+          ログアウトする
+        </button>
+      </div>
     </header>
 
     <nav class="tabs" aria-label="表示の切り替え">
@@ -160,7 +236,13 @@ onBeforeUnmount(() => clearInterval(timer))
     <StateBlock
       :loading="list.loading.value && !list.data.value"
       :error="list.data.value ? null : list.error.value"
-      :empty="list.data.value && missions.length === 0 ? '掲載中の案件はありません' : null"
+      :empty="
+        list.data.value && missions.length === 0
+          ? isCompany
+            ? '掲載中の案件はありません。「案件を登録する」から掲載できます。'
+            : '掲載中の案件はありません'
+          : null
+      "
       @retry="list.run()"
     />
     <p v-if="list.data.value && list.error.value" class="alert" role="alert">
@@ -256,7 +338,7 @@ onBeforeUnmount(() => clearInterval(timer))
                   はい、額を変えて確定する
                 </button>
                 <button type="button" class="btn btn--main cut" @click="askingPartialId = null">
-                  やめる
+                  額を変えずに戻る
                 </button>
               </div>
             </div>
@@ -310,6 +392,60 @@ onBeforeUnmount(() => clearInterval(timer))
                 </span>
               </li>
             </ul>
+
+            <template v-if="isCompany">
+              <p v-if="m.closedAt !== null" class="mission__closed">
+                募集を締め切りました（{{ formatDay(m.closedAt) }} {{ formatTime(m.closedAt) }}）
+              </p>
+              <p v-if="closeError && closeError.id === m.id" class="alert" role="alert">
+                {{ closeError.message }}
+              </p>
+              <div v-if="askingCloseId === m.id" class="confirm">
+                <p class="confirm__text">
+                  {{
+                    `この案件の募集を締め切ります。締め切ると、新しい応募を受け付けなくなり、元に戻せません。${
+                      m.appliedCount > 0
+                        ? `すでに応募した ${m.appliedCount} 名の予定は、そのまま残ります。`
+                        : ''
+                    }よろしいですか。`
+                  }}
+                </p>
+                <div class="review__actions">
+                  <button
+                    type="button"
+                    class="btn btn--danger cut-line cut-line--danger"
+                    :disabled="busyId !== null"
+                    @click="closeMission(m.id)"
+                  >
+                    はい、募集を締め切る
+                  </button>
+                  <button type="button" class="btn btn--main cut" @click="askingCloseId = null">
+                    締め切らずに戻る
+                  </button>
+                </div>
+              </div>
+              <div v-else-if="canEdit(m) || canClose(m)" class="review__actions">
+                <RouterLink
+                  v-if="canEdit(m)"
+                  class="btn btn--plain cut-line cut-line--quiet"
+                  :to="{ name: 'company-mission-edit', params: { id: m.id } }"
+                >
+                  内容を変更する
+                </RouterLink>
+                <button
+                  v-if="canClose(m)"
+                  type="button"
+                  class="btn btn--plain cut-line cut-line--quiet"
+                  :disabled="busyId !== null"
+                  @click="askingCloseId = m.id"
+                >
+                  募集を締め切る
+                </button>
+              </div>
+              <p v-if="lockedByApplicants(m)" class="mission__rule">
+                応募した方がいるため、内容は変更できません。
+              </p>
+            </template>
           </li>
         </ul>
       </section>
@@ -370,6 +506,39 @@ onBeforeUnmount(() => clearInterval(timer))
 .top__title {
   font-size: 1.7em;
   line-height: 1.3;
+}
+
+.top__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-3);
+}
+
+.top__company {
+  flex: 1 1 100%;
+  font-weight: 700;
+}
+
+.top__bar .top__action {
+  flex: 0 1 auto;
+}
+
+/* ログアウトは、登録のボタンと押し間違えないよう右端に離す */
+.top__bar .top__action--away {
+  margin-left: auto;
+}
+
+.mission__closed {
+  margin-top: var(--space-3);
+  font-weight: 700;
+}
+
+.mission__rule {
+  margin-top: var(--space-2);
+  font-size: 0.9em;
+  color: var(--text-dim);
 }
 
 .tabs {
@@ -538,7 +707,11 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 64px;
+  text-decoration: none;
   padding: var(--space-2) var(--space-5);
   font-size: 1.1em;
   font-weight: 800;

@@ -23,6 +23,8 @@ export const missionSchema = z.object({
   appliedCount: z.number(),
   // 企業が募集を締め切った時刻（締め切っていなければ null）
   closedAt: z.number().nullable(),
+  // 内容の版（応募のときに送り返し、見ていた内容のまま応募することを確かめる）
+  revision: z.number(),
 })
 export type MissionDto = z.infer<typeof missionSchema>
 
@@ -116,6 +118,7 @@ export const assignmentListSchema = z.object({ assignments: z.array(assignmentWi
 
 export const assignmentResultSchema = z.object({ assignment: assignmentSchema })
 
+export const applyBodySchema = z.object({ revision: z.number().int().min(0).optional() })
 export const checkInBodySchema = z.object({ code: z.string().trim().min(1).max(64) })
 export const checkOutBodySchema = z.object({ outcome: workOutcomeSchema })
 export const reviewBodySchema = z.object({ decision: z.enum(['approve', 'partial']) })
@@ -134,7 +137,10 @@ export const siteMissionSchema = missionSchema.extend({
 export type SiteMissionDto = z.infer<typeof siteMissionSchema>
 export const siteMissionListSchema = z.object({ missions: z.array(siteMissionSchema) })
 
-// 企業のアカウント
+export const okSchema = z.object({ ok: z.literal(true) })
+
+// 企業のアカウント（長さの下限の決まりはドメインの PASSWORD_MIN_LENGTH と同じ値。テストで一致を確かめる）
+export const PASSWORD_MIN = 10
 export const companySchema = z.object({ id: z.string(), name: z.string(), email: z.string() })
 export type CompanyDto = z.infer<typeof companySchema>
 export const companyResultSchema = z.object({ company: companySchema })
@@ -142,10 +148,11 @@ export const companyResultSchema = z.object({ company: companySchema })
 export const companyRegisterBodySchema = z.object({
   name: z.string().trim().min(1).max(60),
   email: z.string().trim().email().max(120),
-  password: z.string().min(10).max(128),
+  password: z.string().min(PASSWORD_MIN).max(128),
   // 運営から渡された登録コード
   inviteCode: z.string().trim().min(1).max(128),
 })
+export type CompanyRegisterBody = z.infer<typeof companyRegisterBodySchema>
 export const companyLoginBodySchema = z.object({
   email: z.string().trim().min(1).max(120),
   password: z.string().min(1).max(128),
@@ -205,6 +212,8 @@ export const errorCodeSchema = z.enum([
   'START_TOO_SOON',
   'DURATION_OUT_OF_RANGE',
   'REWARD_BELOW_MINIMUM',
+  'CAPACITY_OUT_OF_RANGE',
+  'CHANGED',
   'INTERNAL',
 ])
 export type ErrorCode = z.infer<typeof errorCodeSchema>

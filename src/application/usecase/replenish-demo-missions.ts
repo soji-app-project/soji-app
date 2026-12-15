@@ -8,7 +8,7 @@ const SLOT_MS = 20 * MINUTE
 
 type Template = Omit<
   Mission,
-  'id' | 'startsAt' | 'endsAt' | 'checkinCode' | 'companyId' | 'closedAt'
+  'id' | 'startsAt' | 'endsAt' | 'checkinCode' | 'companyId' | 'closedAt' | 'revision'
 > & {
   startsInMs: number
   durationMs: number
@@ -149,6 +149,7 @@ export class ReplenishDemoMissions {
         checkinCode: this.ids.next().replace(/-/g, '').slice(0, 6).toUpperCase(),
         companyId: null,
         closedAt: null,
+        revision: 0,
       }
     })
     await this.missions.addMissing(created)

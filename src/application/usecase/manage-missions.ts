@@ -48,6 +48,7 @@ export class CreateMission {
       checkinCode: this.ids.next().replace(/-/g, '').slice(0, 6).toUpperCase(),
       companyId: input.companyId,
       closedAt: null,
+      revision: 0,
     }
     await this.missions.addMissing([mission])
     return ok(mission)
@@ -75,7 +76,7 @@ export class UpdateMission {
     if (blocked) return err(blocked)
     const problem = judgeMissionDraft(input.draft, now)
     if (problem) return err(problem)
-    const next: Mission = { ...mission, ...input.draft }
+    const next: Mission = { ...mission, ...input.draft, revision: mission.revision + 1 }
     // 確認のあとに応募が入っていたら、置き換えずに失敗として返す
     return (await this.missions.replaceIfNoApplicants(next)) ? ok(next) : err('HAS_APPLICANTS')
   }

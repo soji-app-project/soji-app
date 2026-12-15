@@ -106,6 +106,7 @@ describe('UpdateMission', () => {
     expect(result.ok).toBe(true)
     expect(missions.items.get('mission-1')).toMatchObject({
       title: '客室清掃（変更後）',
+      revision: 1,
       checkinCode: 'ABC123',
       companyName: 'テストホテル',
     })

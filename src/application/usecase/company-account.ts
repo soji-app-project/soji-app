@@ -11,6 +11,8 @@ import type { CompanyRepository, CompanySessionRepository } from '@/domain/repos
 import { err, ok, type Result } from '@/domain/result'
 import type { Clock, IdGenerator, PasswordHasher, SessionTokens } from '../ports'
 
+const LOGIN_RETRIES = 5
+
 export interface SignedIn {
   company: Company
   // Cookie に入れる値と、その期限
@@ -79,16 +81,27 @@ export class LoginCompany {
     password: string
   }): Promise<Result<SignedIn, 'INVALID_CREDENTIALS' | 'LOCKED'>> {
     const now = this.clock.now()
-    const company = await this.companies.findByEmail(normalizeEmail(input.email))
-    if (!company) return err('INVALID_CREDENTIALS')
-    if (isLoginLocked(company, now)) return err('LOCKED')
-    if (!(await this.hasher.verify(input.password, company.passwordHash, company.passwordSalt))) {
-      await this.companies.save(afterFailedLogin(company, now))
-      return err('INVALID_CREDENTIALS')
+    const email = normalizeEmail(input.email)
+    // 同時に来た失敗を数え損ねないよう、照合の前に「失敗 1 回」として数えておき、正しければ戻す
+    // 数える直前にほかの試行が数えていたら、読み直してやり直す
+    for (let attempt = 0; attempt < LOGIN_RETRIES; attempt += 1) {
+      const company = await this.companies.findByEmail(email)
+      if (!company) {
+        // 登録の有無を応答の速さで見分けられないよう、同じ重さの計算をしてから断る
+        await this.hasher.verify(input.password, '00', '00')
+        return err('INVALID_CREDENTIALS')
+      }
+      if (isLoginLocked(company, now)) return err('LOCKED')
+      const counted = afterFailedLogin(company, now)
+      if (!(await this.companies.saveIfLoginStateIs(counted, company))) continue
+      if (!(await this.hasher.verify(input.password, company.passwordHash, company.passwordSalt)))
+        return err('INVALID_CREDENTIALS')
+      const cleared = afterSuccessfulLogin(company)
+      await this.companies.save(cleared)
+      return ok(await openSession(this.sessions, this.tokens, cleared, now))
     }
-    const cleared = afterSuccessfulLogin(company)
-    if (company.failedLogins > 0 || company.lockedUntil !== null) await this.companies.save(cleared)
-    return ok(await openSession(this.sessions, this.tokens, cleared, now))
+    // 数え直しが続くのは、同じ企業へ大量の試行が同時に来ているとき
+    return err('LOCKED')
   }
 }
 

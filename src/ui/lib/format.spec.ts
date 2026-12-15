@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  epochToTokyoInput,
   placeUrl,
+  tokyoInputToEpoch,
   extractCheckinCode,
   formatCountdown,
   formatDuration,
@@ -102,5 +104,25 @@ describe('formatDuration', () => {
 
   it('異常系: 負の値の場合、0 分を返す', () => {
     expect(formatDuration(-1)).toBe('0 分')
+  })
+})
+
+describe('tokyoInputToEpoch / epochToTokyoInput', () => {
+  // 2026-12-16 10:00 の日本時間は、UTC では同じ日の 01:00
+  const AT = Date.UTC(2026, 11, 16, 1, 0, 0)
+
+  it('正常系: 入力欄の日付と時刻を、端末の時間帯に関係なく日本時間として読むこと', () => {
+    expect(tokyoInputToEpoch('2026-12-16', '10:00')).toBe(AT)
+  })
+
+  it('正常系: 時刻を、日本時間の日付と時刻の文字に戻せること', () => {
+    expect(epochToTokyoInput(AT)).toEqual({ date: '2026-12-16', time: '10:00' })
+  })
+
+  it('境界値: 日本時間の 0 時ちょうどは、その日の日付と 00:00 になること', () => {
+    const midnight = Date.UTC(2026, 11, 15, 15, 0, 0)
+
+    expect(epochToTokyoInput(midnight)).toEqual({ date: '2026-12-16', time: '00:00' })
+    expect(tokyoInputToEpoch('2026-12-16', '00:00')).toBe(midnight)
   })
 })

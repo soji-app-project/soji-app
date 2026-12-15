@@ -2,12 +2,20 @@ import type { z } from 'zod'
 import {
   assignmentListSchema,
   assignmentResultSchema,
+  companyResultSchema,
+  missionResultSchema,
+  okSchema,
+  venueListSchema,
+  venueResultSchema,
   errorSchema,
   missionDetailSchema,
   missionListSchema,
   siteMissionListSchema,
   workerSchema,
+  type CompanyRegisterBody,
   type ErrorCode,
+  type MissionDraftBody,
+  type VenueBody,
   type MissionSearchQuery,
   type WorkOutcomeDto,
 } from '@/contract/api'
@@ -40,11 +48,12 @@ async function request<S extends z.ZodType>(
 
 const seg = encodeURIComponent
 
-const post = (body?: unknown): RequestInit => ({
-  method: 'POST',
+const send = (method: 'POST' | 'PUT', body?: unknown): RequestInit => ({
+  method,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body ?? {}),
 })
+const post = (body?: unknown): RequestInit => send('POST', body)
 
 export const api = {
   me: () => request(workerSchema, '/me'),
@@ -57,7 +66,8 @@ export const api = {
     return request(missionListSchema, `/missions${qs ? `?${qs}` : ''}`)
   },
   missionDetail: (id: string) => request(missionDetailSchema, `/missions/${seg(id)}`),
-  apply: (id: string) => request(assignmentResultSchema, `/missions/${seg(id)}/apply`, post()),
+  apply: (id: string, revision: number) =>
+    request(assignmentResultSchema, `/missions/${seg(id)}/apply`, post({ revision })),
   myAssignments: () => request(assignmentListSchema, '/assignments'),
   checkIn: (id: string, code: string) =>
     request(assignmentResultSchema, `/assignments/${seg(id)}/check-in`, post({ code })),
@@ -69,6 +79,23 @@ export const api = {
       ...post({ decision }),
       headers: { 'content-type': 'application/json', 'x-site-key': key },
     }),
+  // 企業の管理画面（ログイン中の印は Cookie で送られる）
+  companyMe: () => request(companyResultSchema, '/company/me'),
+  companyRegister: (body: CompanyRegisterBody) =>
+    request(companyResultSchema, '/company/register', post(body)),
+  companyLogin: (email: string, password: string) =>
+    request(companyResultSchema, '/company/login', post({ email, password })),
+  companyLogout: () => request(okSchema, '/company/logout', post()),
+  venues: () => request(venueListSchema, '/company/venues'),
+  createVenue: (body: VenueBody) => request(venueResultSchema, '/company/venues', post(body)),
+  companyMissions: () => request(siteMissionListSchema, '/company/missions'),
+  createMission: (venueId: string, draft: MissionDraftBody) =>
+    request(missionResultSchema, '/company/missions', post({ venueId, ...draft })),
+  updateMission: (id: string, draft: MissionDraftBody) =>
+    request(missionResultSchema, `/company/missions/${seg(id)}`, send('PUT', draft)),
+  closeMission: (id: string) => request(okSchema, `/company/missions/${seg(id)}/close`, post()),
+  companyReview: (id: string, decision: 'approve' | 'partial') =>
+    request(assignmentResultSchema, `/company/assignments/${seg(id)}/review`, post({ decision })),
   siteMissions: (key: string) =>
     request(siteMissionListSchema, '/site/missions', { headers: { 'x-site-key': key } }),
 }

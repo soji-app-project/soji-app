@@ -29,6 +29,7 @@ export const missions = sqliteTable(
     checkinCode: text('checkin_code').notNull(),
     companyId: text('company_id'),
     closedAt: integer('closed_at'),
+    revision: integer('revision').notNull().default(0),
   },
   (t) => [
     index('missions_ends_at_idx').on(t.endsAt),

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import type { Company, CompanySession } from '@/domain/company'
 import type { CompanyRepository, CompanySessionRepository } from '@/domain/repositories'
 import type { Db } from '@/infra/db/client'
@@ -28,6 +28,26 @@ export class D1CompanyRepository implements CompanyRepository {
   async save(company: Company): Promise<void> {
     const { id, ...rest } = company
     await this.db.update(companies).set(rest).where(eq(companies.id, id))
+  }
+
+  async saveIfLoginStateIs(
+    next: Company,
+    previous: Pick<Company, 'failedLogins' | 'lockedUntil'>,
+  ): Promise<boolean> {
+    const updated = await this.db
+      .update(companies)
+      .set({ failedLogins: next.failedLogins, lockedUntil: next.lockedUntil })
+      .where(
+        and(
+          eq(companies.id, next.id),
+          eq(companies.failedLogins, previous.failedLogins),
+          previous.lockedUntil === null
+            ? isNull(companies.lockedUntil)
+            : eq(companies.lockedUntil, previous.lockedUntil),
+        ),
+      )
+      .returning({ id: companies.id })
+    return updated.length > 0
   }
 }
 

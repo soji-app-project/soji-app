@@ -11,7 +11,7 @@ export interface MissionRepository {
   findByIds(ids: string[]): Promise<Mission[]>
   // 同じ ID の案件がすでにあれば、その案件は入れずに残す
   addMissing(missions: Mission[]): Promise<void>
-  // 枠を使っている応募が 1 件も無いときだけ内容を置き換える（置き換えたら true）
+  // 枠を使っている応募が 1 件も無く、締め切られていないときだけ、入力できる項目と版を置き換える（置き換えたら true）
   // （確認から保存までのあいだに応募が入っても、応募した人の条件が変わらないようにする）
   replaceIfNoApplicants(mission: Mission): Promise<boolean>
   // 締め切られていないときだけ締め切る（締め切ったら true）
@@ -24,6 +24,12 @@ export interface CompanyRepository {
   // 同じメールアドレスの企業がすでにあれば登録せずに false を返す
   add(company: Company): Promise<boolean>
   save(company: Company): Promise<void>
+  // ログインの失敗の記録が previous のままのときだけ next で置き換える（置き換えたら true）
+  // （同時に来た失敗を数え損ねないようにする）
+  saveIfLoginStateIs(
+    next: Company,
+    previous: Pick<Company, 'failedLogins' | 'lockedUntil'>,
+  ): Promise<boolean>
 }
 
 export interface CompanySessionRepository {
@@ -45,9 +51,12 @@ export interface AssignmentRepository {
   findByMissions(missionIds: string[]): Promise<Assignment[]>
   // 案件ごとの、枠を使っている応募の数（取り消したものは数えない）
   countByMissions(missionIds: string[]): Promise<Map<string, number>>
-  // 定員に空きがあり、同じワーカーの応募が無いときだけ登録する
-  // （同時に来た応募で定員を超えないよう、実装は判定と登録を分けずに行う）
-  addIfVacant(assignment: Assignment, capacity: number): Promise<AddAssignmentResult>
+  // 定員に空きがあり、同じワーカーの応募が無く、案件が判定のときの版のまま締め切られていないときだけ登録する
+  // （同時に来た応募や内容の変更で決まりが破れないよう、実装は判定と登録を分けずに行う）
+  addIfVacant(
+    assignment: Assignment,
+    judged: Pick<Mission, 'capacity' | 'revision'>,
+  ): Promise<AddAssignmentResult>
   // 記録の状態が from のままのときだけ next で置き換える（置き換えたら true）
   // 読み出してから保存するまでのあいだに別の操作が入っていたら、置き換えずに false を返す
   transition(next: Assignment, from: AssignmentStatus): Promise<boolean>
@@ -55,7 +64,7 @@ export interface AssignmentRepository {
   findUnsettled(): Promise<Assignment[]>
 }
 
-export type AddAssignmentResult = 'ADDED' | 'FULL' | 'ALREADY_APPLIED'
+export type AddAssignmentResult = 'ADDED' | 'FULL' | 'ALREADY_APPLIED' | 'CHANGED' | 'CLOSED'
 
 export interface WorkerRepository {
   findById(id: string): Promise<Worker | null>

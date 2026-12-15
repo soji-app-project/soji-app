@@ -32,6 +32,7 @@ export function toMissionDto(mission: Mission, appliedCount: number): MissionDto
     capacity: mission.capacity,
     appliedCount,
     closedAt: mission.closedAt,
+    revision: mission.revision,
   }
 }
 

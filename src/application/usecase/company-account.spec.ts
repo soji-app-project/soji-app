@@ -100,6 +100,33 @@ describe('LoginCompany', () => {
     expect(locked).toEqual({ ok: false, error: 'LOCKED' })
     expect(afterWait.ok).toBe(true)
   })
+
+  it('異常系: 上限の 1 回手前まで間違えたあとに正しく入れた場合、通って回数が消えること', async () => {
+    const { register, login, companies } = setup()
+    await register.execute(account)
+    for (let i = 0; i < MAX_FAILED_LOGINS - 1; i += 1) {
+      await login.execute({ email: account.email, password: 'wrong-password' })
+    }
+
+    const result = await login.execute({ email: account.email, password: account.password })
+
+    expect(result.ok).toBe(true)
+    expect((await companies.findByEmail('owner@example.com'))?.failedLogins).toBe(0)
+  })
+
+  it('異常系: 間違いを同時に上限の回数だけ送った場合も、数え損ねずに LOCKED になること', async () => {
+    const { register, login } = setup()
+    await register.execute(account)
+
+    await Promise.all(
+      Array.from({ length: MAX_FAILED_LOGINS }, () =>
+        login.execute({ email: account.email, password: 'wrong-password' }),
+      ),
+    )
+    const after = await login.execute({ email: account.email, password: account.password })
+
+    expect(after).toEqual({ ok: false, error: 'LOCKED' })
+  })
 })
 
 describe('AuthenticateCompany', () => {

@@ -37,6 +37,10 @@ GitHub の organization の **Owner**（または GitHub Apps Manager の役割�
 
 企業ページは `https://<公開先>/site?key=<合言葉>` で開く。合言葉を登録しないあいだ、公開先では企業ページは表示されない。
 
+### 4. 企業に渡す登録コードを決める
+
+企業が `/company/register` でアカウントを作るには、登録コードが要る。3 と同じ手順で、`COMPANY_INVITE_CODE` を Secret として登録する。運営の合言葉（`SITE_KEY`）とは必ず別の値にする（同じ値にすると、登録コードを受け取った企業が運営のページを開けてしまう）。登録していないあいだ、公開先では企業の登録はできない。
+
 ### 結果を見る場所
 
 Workers & Pages → `soji-app` → **Deployments** タブ。失敗したビルドは行を押すと記録が読める。

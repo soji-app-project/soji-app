@@ -43,14 +43,26 @@ export class D1MissionRepository implements MissionRepository {
   }
 
   async replaceIfNoApplicants(mission: Mission): Promise<boolean> {
-    const { id, ...rest } = mission
-    // 応募の有無の確認と置き換えを 1 文で行う
+    const { id } = mission
+    // 応募の有無の確認と置き換えを 1 文で行う。置き換えるのは企業が入力できる項目と版だけ
+    // （場所・到着確認コード・締め切りを、先に読んだ値で上書きしない）
     const updated = await this.db
       .update(missions)
-      .set(rest)
+      .set({
+        siteName: mission.siteName,
+        title: mission.title,
+        description: mission.description,
+        rewardYen: mission.rewardYen,
+        requiredRank: mission.requiredRank,
+        startsAt: mission.startsAt,
+        endsAt: mission.endsAt,
+        capacity: mission.capacity,
+        revision: mission.revision,
+      })
       .where(
         and(
           eq(missions.id, id),
+          isNull(missions.closedAt),
           sql`NOT EXISTS (SELECT 1 FROM assignments WHERE mission_id = ${id} AND status <> 'cancelled')`,
         ),
       )

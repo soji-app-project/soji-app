@@ -7,6 +7,10 @@ import {
   siteMissionListSchema,
   venueResultSchema,
 } from '@/contract/api'
+import { PASSWORD_MIN } from '@/contract/api'
+import { PASSWORD_MIN_LENGTH } from '@/domain/company'
+import { D1MissionRepository } from '@/gateway/mission-repository'
+import { createDb } from '@/infra/db/client'
 import { createApp } from './app'
 
 const HOUR = 60 * 60_000
@@ -42,7 +46,7 @@ const account = (email: string) => ({
   name: 'テスト清掃',
   email,
   password: 'correct-horse-1',
-  inviteCode: 'test-site-key',
+  inviteCode: 'test-invite-code',
 })
 
 const venueBody = {
@@ -84,6 +88,10 @@ async function setupCompany(email: string) {
 }
 
 describe('企業向けの API', () => {
+  it('正常系: 入力の検査で使うパスワードの長さの下限が、ドメインの決まりと同じ値であること', () => {
+    expect(PASSWORD_MIN).toBe(PASSWORD_MIN_LENGTH)
+  })
+
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM assignments'),
@@ -266,5 +274,140 @@ describe('企業向けの API', () => {
     })
 
     expect(siteMissionListSchema.parse(await response.json()).missions).toEqual([])
+  })
+
+  it('異常系: 見ていたあとに企業が内容を変えた案件に、古い版のまま応募した場合、409 と CHANGED を返し、応募が残らないこと', async () => {
+    const { browser, mission } = await setupCompany('a@example.com')
+    await browser(`/company/missions/${mission.id}`, json('PUT', { ...draft(), rewardYen: 9000 }))
+
+    const stale = await createBrowser()(
+      `/missions/${mission.id}/apply`,
+      json('POST', { revision: mission.revision }),
+    )
+    const fresh = await createBrowser()(
+      `/missions/${mission.id}/apply`,
+      json('POST', { revision: mission.revision + 1 }),
+    )
+
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toEqual({ error: 'CHANGED' })
+    expect(fresh.status).toBe(201)
+    const row = await env.DB.prepare('SELECT count(*) AS n FROM assignments').first<{ n: number }>()
+    expect(row?.n).toBe(1)
+  })
+
+  it('異常系: 応募がある案件は、DB の置き換えの文そのものが内容を変えないこと（取り消した応募だけなら変えられること）', async () => {
+    const { mission } = await setupCompany('a@example.com')
+    const repository = new D1MissionRepository(createDb(env.DB))
+    const worker = createBrowser()
+    const applied = await worker(`/missions/${mission.id}/apply`, json('POST'))
+    const { assignment } = (await applied.json()) as { assignment: { id: string } }
+    const current = await repository.findById(mission.id)
+    if (!current) throw new Error('mission not found')
+
+    const whileApplied = await repository.replaceIfNoApplicants({ ...current, rewardYen: 9000 })
+    await worker(`/assignments/${assignment.id}/cancel`, json('POST'))
+    const afterCancel = await repository.replaceIfNoApplicants({ ...current, rewardYen: 9500 })
+
+    expect(whileApplied).toBe(false)
+    expect(afterCancel).toBe(true)
+    expect((await repository.findById(mission.id))?.rewardYen).toBe(9500)
+  })
+
+  it('異常系: 締め切った案件は、先に読んだ内容で置き換えようとしても締め切りが消えないこと', async () => {
+    const { browser, mission } = await setupCompany('a@example.com')
+    const repository = new D1MissionRepository(createDb(env.DB))
+    const before = await repository.findById(mission.id)
+    if (!before) throw new Error('mission not found')
+    await browser(`/company/missions/${mission.id}/close`, json('POST'))
+
+    const replaced = await repository.replaceIfNoApplicants({ ...before, rewardYen: 9000 })
+
+    expect(replaced).toBe(false)
+    expect((await repository.findById(mission.id))?.closedAt).not.toBeNull()
+  })
+
+  it('異常系: 運営の合言葉では、企業が掲載した案件の応募を確定できないこと', async () => {
+    const { mission } = await setupCompany('a@example.com')
+    const applied = await createBrowser()(`/missions/${mission.id}/apply`, json('POST'))
+    const { assignment } = (await applied.json()) as { assignment: { id: string } }
+
+    const response = await createBrowser()(`/site/assignments/${assignment.id}/review`, {
+      ...json('POST', { decision: 'approve' }),
+      headers: { 'content-type': 'application/json', 'x-site-key': 'test-site-key' },
+    })
+
+    expect(response.status).toBe(404)
+  })
+
+  it('異常系: 店舗の一覧に、ほかの企業の店舗が出ないこと', async () => {
+    const a = await setupCompany('a@example.com')
+    const b = await setupCompany('b@example.com')
+
+    const response = await b.browser('/company/venues')
+
+    const { venues } = (await response.json()) as { venues: { id: string }[] }
+    expect(venues.map((v) => v.id)).toEqual([b.venue.id])
+    expect(venues.map((v) => v.id)).not.toContain(a.venue.id)
+  })
+
+  it('異常系: 運営の合言葉を登録コードとして使った場合と、登録コードが未設定の本番の場合、403 になること', async () => {
+    const withSiteKey = await createBrowser()(
+      '/company/register',
+      json('POST', { ...account('a@example.com'), inviteCode: 'test-site-key' }),
+    )
+    const unset = await createApp().fetch(
+      new Request('https://soji.example/api/company/register', {
+        ...json('POST', account('b@example.com')),
+      }),
+      { ...env, COMPANY_INVITE_CODE: undefined },
+    )
+
+    expect(withSiteKey.status).toBe(403)
+    expect(unset.status).toBe(403)
+  })
+
+  it('異常系: 5 回続けて間違えた場合、正しいパスワードでも 429 と LOCKED を返すこと', async () => {
+    const browser = createBrowser()
+    await browser('/company/register', json('POST', account('a@example.com')))
+    for (let i = 0; i < 5; i += 1) {
+      await browser(
+        '/company/login',
+        json('POST', { email: 'a@example.com', password: 'wrong-pw' }),
+      )
+    }
+
+    const response = await browser(
+      '/company/login',
+      json('POST', { email: 'a@example.com', password: 'correct-horse-1' }),
+    )
+
+    expect(response.status).toBe(429)
+    expect(await response.json()).toEqual({ error: 'LOCKED' })
+  })
+
+  it('正常系: ログイン中の印の Cookie に HttpOnly・Secure・SameSite=Strict が付くこと', async () => {
+    const response = await createApp().fetch(
+      new Request('https://soji.test/api/company/register', json('POST', account('a@example.com'))),
+      env,
+    )
+
+    const cookie = response.headers.getSetCookie().find((c) => c.startsWith('soji_company=')) ?? ''
+    expect(cookie).toContain('HttpOnly')
+    expect(cookie).toContain('Secure')
+    expect(cookie).toContain('SameSite=Strict')
+  })
+
+  it('異常系: よそのサイトの Origin が付いた操作は 401 になり、締め切られないこと', async () => {
+    const { browser, mission } = await setupCompany('a@example.com')
+
+    const response = await browser(`/company/missions/${mission.id}/close`, {
+      method: 'POST',
+      headers: { origin: 'https://evil.example' },
+    })
+
+    expect(response.status).toBe(401)
+    const row = await env.DB.prepare('SELECT closed_at AS c FROM missions').first<{ c: unknown }>()
+    expect(row?.c).toBeNull()
   })
 })

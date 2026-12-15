@@ -19,6 +19,43 @@ export const router = createRouter({
       component: () => import('./pages/SitePage.vue'),
       meta: { theme: 'site' },
     },
+    {
+      path: '/company',
+      name: 'company',
+      component: () => import('./pages/SitePage.vue'),
+      meta: { theme: 'site' },
+    },
+    {
+      path: '/company/login',
+      name: 'company-login',
+      component: () => import('./pages/CompanyAuthPage.vue'),
+      meta: { theme: 'site' },
+    },
+    {
+      path: '/company/register',
+      name: 'company-register',
+      component: () => import('./pages/CompanyAuthPage.vue'),
+      meta: { theme: 'site' },
+    },
+    {
+      path: '/company/venues/new',
+      name: 'company-venue-new',
+      component: () => import('./pages/CompanyVenuePage.vue'),
+      meta: { theme: 'site' },
+    },
+    {
+      path: '/company/missions/new',
+      name: 'company-mission-new',
+      component: () => import('./pages/CompanyMissionPage.vue'),
+      meta: { theme: 'site' },
+    },
+    {
+      path: '/company/missions/:id/edit',
+      name: 'company-mission-edit',
+      component: () => import('./pages/CompanyMissionPage.vue'),
+      props: true,
+      meta: { theme: 'site' },
+    },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 })

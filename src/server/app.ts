@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import {
+  applyBodySchema,
   companyLoginBodySchema,
   companyRegisterBodySchema,
   missionCreateBodySchema,
@@ -76,6 +77,8 @@ const STATUS_BY_ERROR: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500
   START_TOO_SOON: 400,
   DURATION_OUT_OF_RANGE: 400,
   REWARD_BELOW_MINIMUM: 400,
+  CAPACITY_OUT_OF_RANGE: 400,
+  CHANGED: 409,
   INTERNAL: 500,
 }
 
@@ -165,15 +168,19 @@ export function createApp() {
     return c.json(body)
   })
 
-  app.post('/missions/:id/apply', async (c) => {
-    const result = await c.get('container').applyToMission.execute({
-      workerId: c.get('worker').id,
-      missionId: c.req.param('id'),
-    })
-    if (!result.ok) return fail(result.error)
-    return c.json({ assignment: toAssignmentDto(result.value) }, 201)
-  })
-
+  app.post(
+    '/missions/:id/apply',
+    zValidator('json', applyBodySchema, (r) => (r.success ? undefined : fail('BAD_REQUEST'))),
+    async (c) => {
+      const result = await c.get('container').applyToMission.execute({
+        workerId: c.get('worker').id,
+        missionId: c.req.param('id'),
+        revision: c.req.valid('json').revision,
+      })
+      if (!result.ok) return fail(result.error)
+      return c.json({ assignment: toAssignmentDto(result.value) }, 201)
+    },
+  )
   app.get('/assignments', async (c) => {
     const mine = await c.get('container').listMyAssignments.execute(c.get('worker').id)
     const assignments: AssignmentWithMissionDto[] = mine.map(
@@ -263,21 +270,30 @@ export function createApp() {
     setCookie(c, COMPANY_COOKIE, signedIn.token, {
       httpOnly: true,
       secure: isSecure(c.req.url),
-      sameSite: 'Lax',
+      // 管理画面は同じサイトの中からしか呼ばないので、よそのサイトからの要求には付けない
+      sameSite: 'Strict',
       path: '/',
       expires: new Date(signedIn.expiresAt),
     })
     return c.json({ company: toCompanyDto(signedIn.company) }, status)
   }
 
+  // よそのサイトに置いたフォームやスクリプトからの操作を断る（Origin が付いていて、このサイトと違うとき）
+  app.use('/company/*', async (c, next) => {
+    const origin = c.req.header('origin')
+    if (c.req.method !== 'GET' && origin && origin !== new URL(c.req.url).origin)
+      return fail('UNAUTHORIZED')
+    await next()
+  })
+
   // アカウントを作れるのは、運営から登録コードを受け取った企業だけ
-  // （コードが未設定のときは、手元の開発サーバからの呼び出しだけを通す）
+  // （コードが未設定のときは、手元の開発サーバからの呼び出しだけを通す。運営の合言葉とは別の値にする）
   app.post(
     '/company/register',
     zValidator('json', companyRegisterBodySchema, badRequest),
     async (c) => {
       const body = c.req.valid('json')
-      const code = c.env.COMPANY_INVITE_CODE ?? c.env.SITE_KEY
+      const code = c.env.COMPANY_INVITE_CODE
       const allowed = code
         ? body.inviteCode === code
         : LOCAL_HOSTS.includes(new URL(c.req.url).hostname)
