@@ -6,6 +6,7 @@ import { meetsRank } from '@/domain/rank'
 import { api } from '../api/client'
 import AppIcon from '../components/AppIcon.vue'
 import ChoiceSheet from '../components/ChoiceSheet.vue'
+import FavoriteButton from '../components/FavoriteButton.vue'
 import MissionCard from '../components/MissionCard.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PrimaryButton from '../components/PrimaryButton.vue'
@@ -29,13 +30,20 @@ type Range = '' | 'near1' | 'near3' | 'near5' | 'map'
 const RADIUS_KM: Record<string, number> = { near1: 1, near3: 3, near5: 5 }
 
 const filter = reactive({
-  area: '',
+  keyword: '',
+  onlyFavorites: false,
   minRewardYen: '',
   maxWalkMinutes: '',
   onlyApplicable: false,
   range: '' as Range,
 })
-const knownAreas = ref<string[]>([])
+// 入力のたびに検索しないよう、打ち終わってから少し待って検索語を確定する
+const keywordInput = ref('')
+let keywordTimer: ReturnType<typeof setTimeout> | undefined
+watch(keywordInput, (value) => {
+  clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(() => (filter.keyword = value.trim()), 350)
+})
 const now = useNow(30_000)
 const router = useRouter()
 
@@ -53,7 +61,8 @@ const search = useAsync(() => {
   const radiusKm = RADIUS_KM[filter.range]
   const b = filter.range === 'map' ? appliedBounds.value : null
   return api.searchMissions({
-    area: filter.area || undefined,
+    keyword: filter.keyword || undefined,
+    onlyFavorites: filter.onlyFavorites ? 'true' : undefined,
     minRewardYen: filter.minRewardYen ? Number(filter.minRewardYen) : undefined,
     maxWalkMinutes: filter.maxWalkMinutes ? Number(filter.maxWalkMinutes) : undefined,
     onlyApplicable: filter.onlyApplicable ? 'true' : undefined,
@@ -64,6 +73,18 @@ const search = useAsync(() => {
 })
 
 const missions = computed(() => search.data.value?.missions ?? [])
+// お気に入りの印は、押した結果をすぐ見せるため画面の側でも持つ
+const favoriteIds = ref(new Set<string>())
+watch(
+  () => search.data.value,
+  (data) => (favoriteIds.value = new Set(data?.favoriteIds ?? [])),
+)
+function onFavorite(id: string, favorite: boolean): void {
+  if (favorite) favoriteIds.value.add(id)
+  else favoriteIds.value.delete(id)
+  // お気に入りだけを見ているときに外したら、一覧からも消す
+  if (filter.onlyFavorites && !favorite) void search.run()
+}
 const lockedIds = computed(() => {
   const rank = me.data.value?.rank
   return rank ? missions.value.filter((m) => !meetsRank(rank, m.requiredRank)).map((m) => m.id) : []
@@ -71,22 +92,19 @@ const lockedIds = computed(() => {
 // 効いている条件の数（ボタンに出す）
 const activeCount = computed(
   () =>
-    [filter.area, filter.minRewardYen, filter.maxWalkMinutes, filter.range].filter((v) => v !== '')
-      .length + (filter.onlyApplicable ? 1 : 0),
+    [filter.minRewardYen, filter.maxWalkMinutes, filter.range].filter((v) => v !== '').length +
+    (filter.onlyApplicable ? 1 : 0) +
+    (filter.onlyFavorites ? 1 : 0),
 )
 const filtering = computed(
   () =>
-    filter.area !== '' ||
+    filter.keyword !== '' ||
+    filter.onlyFavorites ||
     filter.minRewardYen !== '' ||
     filter.maxWalkMinutes !== '' ||
     filter.onlyApplicable ||
     filter.range !== '',
 )
-
-// エリアの選択肢は、これまでに見えた案件のエリアを足し合わせて作る
-watch(missions, (list) => {
-  knownAreas.value = [...new Set([...knownAreas.value, ...list.map((m) => m.area)])].sort()
-})
 
 function locate(): Promise<GeoPoint | null> {
   return new Promise((resolve) => {
@@ -125,7 +143,13 @@ watch(
   },
 )
 watch(
-  () => [filter.area, filter.minRewardYen, filter.maxWalkMinutes, filter.onlyApplicable],
+  () => [
+    filter.keyword,
+    filter.onlyFavorites,
+    filter.minRewardYen,
+    filter.maxWalkMinutes,
+    filter.onlyApplicable,
+  ],
   () => void search.run(),
 )
 
@@ -162,8 +186,10 @@ function searchAtPlace(point: GeoPoint): void {
 
 function reset(): void {
   appliedBounds.value = null
+  keywordInput.value = ''
   Object.assign(filter, {
-    area: '',
+    keyword: '',
+    onlyFavorites: false,
     minRewardYen: '',
     maxWalkMinutes: '',
     onlyApplicable: false,
@@ -182,11 +208,27 @@ onMounted(() => {
     <p v-if="me.data.value" class="myrank">あなたは <RankBadge :rank="me.data.value.rank" /></p>
   </PageHeader>
 
+  <label class="keyword">
+    <span class="keyword__label">駅名・エリア・住所で探す</span>
+    <span class="keyword__box">
+      <AppIcon name="search" />
+      <input
+        v-model="keywordInput"
+        class="keyword__input"
+        type="search"
+        inputmode="search"
+        enterkeyhint="search"
+        maxlength="60"
+        placeholder="例: 新宿駅、渋谷区、神奈川県"
+      />
+    </span>
+  </label>
+
   <div class="bar">
     <button
       type="button"
       class="bar__button cut-line"
-      :class="{ 'bar__button--on cut-line--on': filtering }"
+      :class="{ 'bar__button--on cut-line--on': activeCount > 0 }"
       @click="showFilter = true"
     >
       <AppIcon name="filter" />
@@ -207,13 +249,6 @@ onMounted(() => {
 
   <ChoiceSheet v-if="showFilter" title="絞り込み" @close="showFilter = false">
     <form class="filter" aria-label="絞り込み" @submit.prevent>
-      <label class="filter__field">
-        <span class="filter__label">エリア</span>
-        <select v-model="filter.area" class="filter__select">
-          <option value="">すべて</option>
-          <option v-for="area in knownAreas" :key="area" :value="area">{{ area }}</option>
-        </select>
-      </label>
       <label class="filter__field">
         <span class="filter__label">報酬</span>
         <select v-model="filter.minRewardYen" class="filter__select">
@@ -245,6 +280,10 @@ onMounted(() => {
       <label class="filter__toggle">
         <input v-model="filter.onlyApplicable" type="checkbox" class="filter__check" />
         <span>今のランクで出撃できるものだけ</span>
+      </label>
+      <label class="filter__toggle">
+        <input v-model="filter.onlyFavorites" type="checkbox" class="filter__check" />
+        <span>お気に入りに入れたものだけ</span>
       </label>
     </form>
     <PrimaryButton @click="showFilter = false">{{ missions.length }} 件を見る</PrimaryButton>
@@ -285,7 +324,9 @@ onMounted(() => {
 
   <div ref="listTop" />
   <p v-if="!search.loading.value && !search.error.value" class="count" aria-live="polite">
-    <span class="count__num">{{ missions.length }}</span> 件{{ filtering ? '（絞り込み中）' : '' }}
+    <span class="count__num">{{ missions.length }}</span> 件{{
+      filter.keyword ? `（「${filter.keyword}」で検索中）` : filtering ? '（絞り込み中）' : ''
+    }}
   </p>
 
   <StateBlock
@@ -306,7 +347,14 @@ onMounted(() => {
   </StateBlock>
 
   <TransitionGroup v-if="!search.error.value" tag="ul" name="rows" class="list">
-    <li v-for="mission in missions" :key="mission.id">
+    <li v-for="mission in missions" :key="mission.id" class="list__item">
+      <FavoriteButton
+        class="list__fav"
+        compact
+        :mission-id="mission.id"
+        :favorite="favoriteIds.has(mission.id)"
+        @change="(value) => onFavorite(mission.id, value)"
+      />
       <MissionCard
         :mission="mission"
         :worker-rank="me.data.value?.rank ?? null"
@@ -318,6 +366,57 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.keyword {
+  display: block;
+  margin-bottom: var(--space-3);
+}
+
+.keyword__label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.keyword__box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--text-dim);
+}
+
+.keyword__box:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.keyword__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--text);
+}
+
+/* お気に入りのボタンは、カード（全体がリンク）の外に重ねて置く */
+.list__item {
+  position: relative;
+}
+
+.list__fav {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-2);
+  right: var(--space-2);
+}
+
 /* 条件を変えたとき、残る行が新しい位置へ動く */
 .rows-move {
   transition: transform var(--dur-state) var(--ease-out);

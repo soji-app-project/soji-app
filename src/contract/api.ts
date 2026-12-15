@@ -3,6 +3,9 @@ import { z } from 'zod'
 // サーバと画面のあいだでやり取りするデータの形（ドメインの型とは分けて持つ）
 export const rankSchema = z.enum(['C', 'B', 'A', 'S'])
 
+export const transportKindSchema = z.enum(['none', 'flat', 'capped'])
+export type TransportKindDto = z.infer<typeof transportKindSchema>
+
 export const missionSchema = z.object({
   id: z.string(),
   companyName: z.string(),
@@ -25,6 +28,9 @@ export const missionSchema = z.object({
   closedAt: z.number().nullable(),
   // 内容の版（応募のときに送り返し、見ていた内容のまま応募することを確かめる）
   revision: z.number(),
+  // 交通費の出し方と額（flat は一律の額、capped は実費の上限）
+  transportKind: transportKindSchema,
+  transportYen: z.number(),
 })
 export type MissionDto = z.infer<typeof missionSchema>
 
@@ -51,6 +57,7 @@ export const assignmentSchema = z.object({
   autoApprovalDueAt: z.number().nullable(),
   outcome: workOutcomeSchema.nullable(),
   payYen: z.number().nullable(),
+  transportYen: z.number().nullable(),
   cancelKind: cancelKindSchema.nullable(),
 })
 export type AssignmentDto = z.infer<typeof assignmentSchema>
@@ -74,11 +81,15 @@ export const workerSchema = z.object({
   lateCancelCount: z.number(),
   noShowCount: z.number(),
   confirmedRewardYen: z.number(),
+  confirmedTransportYen: z.number(),
 })
 export type WorkerDto = z.infer<typeof workerSchema>
 
 export const missionSearchQuerySchema = z.object({
   area: z.string().min(1).optional(),
+  // 駅名・エリア・住所・店舗名などに含まれる語
+  keyword: z.string().trim().min(1).max(60).optional(),
+  onlyFavorites: z.enum(['true', 'false']).optional(),
   minRewardYen: z.coerce.number().int().min(0).optional(),
   maxWalkMinutes: z.coerce.number().int().min(0).optional(),
   onlyApplicable: z.enum(['true', 'false']).optional(),
@@ -96,13 +107,20 @@ export const missionSearchQuerySchema = z.object({
 })
 export type MissionSearchQuery = z.infer<typeof missionSearchQuerySchema>
 
-export const missionListSchema = z.object({ missions: z.array(missionSchema) })
+export const missionListSchema = z.object({
+  missions: z.array(missionSchema),
+  // このうち、自分がお気に入りに入れている案件
+  favoriteIds: z.array(z.string()),
+})
+export const favoriteBodySchema = z.object({ favorite: z.boolean() })
+export const favoriteResultSchema = z.object({ favorite: z.boolean() })
 
 export const missionDetailSchema = z.object({
   mission: missionSchema,
   myAssignment: assignmentSchema.nullable(),
   blockedBy: applyErrorSchema.nullable(),
   workerRank: rankSchema,
+  favorite: z.boolean(),
 })
 export type MissionDetailDto = z.infer<typeof missionDetailSchema>
 
@@ -120,7 +138,11 @@ export const assignmentResultSchema = z.object({ assignment: assignmentSchema })
 
 export const applyBodySchema = z.object({ revision: z.number().int().min(0).optional() })
 export const checkInBodySchema = z.object({ code: z.string().trim().min(1).max(64) })
-export const checkOutBodySchema = z.object({ outcome: workOutcomeSchema })
+export const checkOutBodySchema = z.object({
+  outcome: workOutcomeSchema,
+  // 実費の交通費として申告する額（交通費が「実費・上限あり」の案件だけで使う）
+  transportClaimYen: z.number().int().min(0).max(100_000).optional(),
+})
 export const reviewBodySchema = z.object({ decision: z.enum(['approve', 'partial']) })
 
 export const crewMemberSchema = z.object({
@@ -132,6 +154,8 @@ export type CrewMemberDto = z.infer<typeof crewMemberSchema>
 
 export const siteMissionSchema = missionSchema.extend({
   checkinCode: z.string(),
+  // お気に入りに入れているワーカーの人数
+  favoriteCount: z.number(),
   crew: z.array(crewMemberSchema),
 })
 export type SiteMissionDto = z.infer<typeof siteMissionSchema>
@@ -144,6 +168,8 @@ export const PASSWORD_MIN = 10
 export const companySchema = z.object({ id: z.string(), name: z.string(), email: z.string() })
 export type CompanyDto = z.infer<typeof companySchema>
 export const companyResultSchema = z.object({ company: companySchema })
+// 見本の企業で入れるか（お試しの公開のあいだだけ true）
+export const demoAvailabilitySchema = z.object({ available: z.boolean() })
 
 export const companyRegisterBodySchema = z.object({
   name: z.string().trim().min(1).max(60),
@@ -184,6 +210,8 @@ export const missionDraftBodySchema = z.object({
   startsAt: z.number().int(),
   endsAt: z.number().int(),
   capacity: z.number().int().min(1).max(20),
+  transportKind: transportKindSchema,
+  transportYen: z.number().int().min(0).max(100_000),
 })
 export type MissionDraftBody = z.infer<typeof missionDraftBodySchema>
 export const missionCreateBodySchema = missionDraftBodySchema.extend({ venueId: z.string().min(1) })
@@ -213,6 +241,8 @@ export const errorCodeSchema = z.enum([
   'DURATION_OUT_OF_RANGE',
   'REWARD_BELOW_MINIMUM',
   'CAPACITY_OUT_OF_RANGE',
+  'TRANSPORT_OUT_OF_RANGE',
+  'DEMO_LIMIT',
   'CHANGED',
   'INTERNAL',
 ])

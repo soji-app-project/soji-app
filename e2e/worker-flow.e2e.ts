@@ -54,6 +54,8 @@ test('探す→出撃→QR で到着→やり切って退勤まで 1 人で進�
     'href',
     /google\.com\/maps\/search\/\?api=1&query=.*%E6%96%B0%E5%AE%BF/,
   )
+  // 交通費は報酬とは別に示す
+  await expect(page.getByText('＋ 交通費 一律 ¥500')).toBeVisible()
   await shot(page, '03-mission-detail')
 
   await page.getByRole('button', { name: /出撃する/ }).click()
@@ -226,4 +228,38 @@ test.describe('現在地からの距離で絞り込む', () => {
     await expect(page.getByText(/現在地から 約 0\.\d km/)).toBeVisible()
     await shot(page, '18-search-near')
   })
+})
+
+test('駅名や住所で探し、気になる案件をお気に入りに入れて後から絞れる', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: /客室清掃 12 室/ })).toBeVisible()
+
+  // 駅名（「駅」つき）と都道府県で探せる
+  await page.getByLabel('駅名・エリア・住所で探す').fill('浅草駅')
+  await expect(page.getByText('（「浅草駅」で検索中）')).toBeVisible()
+  await expect(page.getByRole('link', { name: /客室清掃 12 室/ })).toHaveCount(0)
+  const found = page.getByRole('listitem').filter({ hasText: '浅草' })
+  await expect(found.first()).toBeVisible()
+  await shot(page, '30-search-keyword')
+
+  await page.getByLabel('駅名・エリア・住所で探す').fill('北海道')
+  await expect(page.getByText('条件に合うミッションがありません')).toBeVisible()
+  await shot(page, '32-search-keyword-empty')
+  await page.getByLabel('駅名・エリア・住所で探す').fill('東京都')
+  await expect(page.getByRole('link', { name: /客室清掃 12 室/ })).toBeVisible()
+
+  // お気に入りに入れて、お気に入りだけに絞る
+  const card = page.getByRole('listitem').filter({ hasText: '客室清掃 12 室' }).first()
+  await card.getByRole('button', { name: 'お気に入り' }).click()
+  await expect(card.getByRole('button', { name: 'お気に入り済み' })).toBeVisible()
+  await page.getByLabel('駅名・エリア・住所で探す').fill('')
+  await changeFilter(page, () => page.getByLabel('お気に入りに入れたものだけ').check())
+  await expect(page.getByRole('listitem').filter({ hasText: '残り' })).toHaveCount(1)
+  await shot(page, '31-search-favorites')
+
+  // 詳細でも印が付いていて、外せる
+  await page.getByRole('link', { name: /客室清掃 12 室/ }).click()
+  await expect(page.getByRole('button', { name: 'お気に入り済み' })).toBeVisible()
+  await page.getByRole('button', { name: 'お気に入り済み' }).click()
+  await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toBeVisible()
 })

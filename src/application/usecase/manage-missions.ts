@@ -1,3 +1,4 @@
+import { DEMO_MAX_OPEN_MISSIONS, isDemoCompany } from '@/domain/company'
 import {
   judgeMissionChange,
   judgeMissionClose,
@@ -28,12 +29,20 @@ export class CreateMission {
     companyId: string
     venueId: string
     draft: MissionDraft
-  }): Promise<Result<Mission, MissionDraftError | 'NOT_FOUND'>> {
+  }): Promise<Result<Mission, MissionDraftError | 'NOT_FOUND' | 'DEMO_LIMIT'>> {
     const venue = await this.venues.findById(input.venueId)
     // ほかの企業の店舗は、無いものとして扱う
     if (!venue || venue.companyId !== input.companyId) return err('NOT_FOUND')
-    const problem = judgeMissionDraft(input.draft, this.clock.now())
+    const now = this.clock.now()
+    const problem = judgeMissionDraft(input.draft, now)
     if (problem) return err(problem)
+    // 見本の企業はだれでも入れるので、同時に掲載できる数を限る
+    if (isDemoCompany(input.companyId)) {
+      const open = (await this.missions.listNotEnded(now)).filter(
+        (m) => m.companyId === input.companyId,
+      )
+      if (open.length >= DEMO_MAX_OPEN_MISSIONS) return err('DEMO_LIMIT')
+    }
     const mission: Mission = {
       ...input.draft,
       id: this.ids.next(),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEMO_COMPANY_ID, DEMO_MAX_OPEN_MISSIONS } from '@/domain/company'
 import type { MissionDraft } from '@/domain/mission'
 import type { Venue } from '@/domain/venue'
 import { buildAssignment, buildMission, HOUR, NOW } from '@/testing/fixtures'
@@ -33,7 +34,38 @@ const draft: MissionDraft = {
   startsAt: NOW + 2 * HOUR,
   endsAt: NOW + 5 * HOUR,
   capacity: 2,
+  transportKind: 'none',
+  transportYen: 0,
 }
+
+describe('CreateMission（見本の企業）', () => {
+  const demoVenue: Venue = { ...venue, id: 'demo-venue', companyId: DEMO_COMPANY_ID }
+  const setup = (existing: number) => {
+    const missions = new InMemoryMissionRepository(
+      Array.from({ length: existing }, (_, i) =>
+        buildMission({ id: `demo-${i}`, companyId: DEMO_COMPANY_ID }),
+      ),
+    )
+    return new CreateMission(
+      missions,
+      new InMemoryVenueRepository([demoVenue]),
+      new FixedClock(NOW),
+      new SequentialIds('m'),
+    )
+  }
+  const input = { companyId: DEMO_COMPANY_ID, venueId: 'demo-venue', draft }
+
+  it('境界値: 掲載中の案件が上限より 1 件少ない場合、掲載できること', async () => {
+    expect((await setup(DEMO_MAX_OPEN_MISSIONS - 1).execute(input)).ok).toBe(true)
+  })
+
+  it('異常系: 掲載中の案件が上限に達している場合、DEMO_LIMIT になること', async () => {
+    expect(await setup(DEMO_MAX_OPEN_MISSIONS).execute(input)).toEqual({
+      ok: false,
+      error: 'DEMO_LIMIT',
+    })
+  })
+})
 
 describe('CreateMission', () => {
   const setup = () => {

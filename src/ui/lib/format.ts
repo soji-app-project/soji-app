@@ -13,6 +13,16 @@ const timeFormat = new Intl.DateTimeFormat('ja-JP', {
 })
 
 export const formatYen = (value: number): string => `¥${yen.format(value)}`
+// 交通費の出し方を 1 行の言葉にする（出さない案件は null）
+export function transportLabel(mission: {
+  transportKind: 'none' | 'flat' | 'capped'
+  transportYen: number
+}): string | null {
+  if (mission.transportKind === 'flat') return `一律 ${formatYen(mission.transportYen)}`
+  if (mission.transportKind === 'capped') return `実費（上限 ${formatYen(mission.transportYen)}）`
+  return null
+}
+
 export const formatDay = (at: number): string => dayFormat.format(at)
 export const formatTime = (at: number): string => timeFormat.format(at)
 export const formatTimeRange = (startsAt: number, endsAt: number): string =>

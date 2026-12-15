@@ -42,6 +42,7 @@ describe('API', () => {
   beforeEach(async () => {
     // テストどうしで DB を共有するので、毎回からにしてから案件を入れる
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM mission_favorites'),
       env.DB.prepare('DELETE FROM assignments'),
       env.DB.prepare('DELETE FROM workers'),
       env.DB.prepare('DELETE FROM missions'),
@@ -390,5 +391,80 @@ describe('API', () => {
     expect(missions.find((m) => m.id === 'soon')?.crew).toMatchObject([
       { workerRank: 'B', assignment: { status: 'applied' } },
     ])
+  })
+
+  it('正常系: 検索語を指定した場合、駅名や住所にその語を含む案件だけを返すこと', async () => {
+    const visit = createVisitor()
+
+    const hit = await visit(`/missions?keyword=${encodeURIComponent('東京都 新宿駅')}`)
+    const miss = await visit(`/missions?keyword=${encodeURIComponent('札幌')}`)
+
+    expect(missionListSchema.parse(await hit.json()).missions).toHaveLength(2)
+    expect(missionListSchema.parse(await miss.json()).missions).toEqual([])
+  })
+
+  it('正常系: 案件をお気に入りに入れた場合、一覧と詳細に印が付き、お気に入りだけに絞れること', async () => {
+    const visit = createVisitor()
+    const put = (favorite: boolean): RequestInit => ({ ...postJson({ favorite }), method: 'PUT' })
+
+    const marked = await visit('/missions/rank-a/favorite', put(true))
+    const list = missionListSchema.parse(await (await visit('/missions')).json())
+    const only = missionListSchema.parse(await (await visit('/missions?onlyFavorites=true')).json())
+    const detail = missionDetailSchema.parse(await (await visit('/missions/rank-a')).json())
+
+    expect(marked.status).toBe(200)
+    expect(list.favoriteIds).toEqual(['rank-a'])
+    expect(only.missions.map((m) => m.id)).toEqual(['rank-a'])
+    expect(detail.favorite).toBe(true)
+
+    await visit('/missions/rank-a/favorite', put(false))
+    const after = missionListSchema.parse(await (await visit('/missions')).json())
+    expect(after.favoriteIds).toEqual([])
+  })
+
+  it('境界値: ほかの訪問者のお気に入りは、自分の一覧に付かないこと', async () => {
+    const one = createVisitor()
+    const other = createVisitor()
+    await one('/missions/soon/favorite', { ...postJson({ favorite: true }), method: 'PUT' })
+
+    const list = missionListSchema.parse(await (await other('/missions')).json())
+
+    expect(list.favoriteIds).toEqual([])
+  })
+
+  it('異常系: 存在しない案件をお気に入りに入れた場合、404 を返すこと', async () => {
+    const visit = createVisitor()
+
+    const response = await visit('/missions/nope/favorite', {
+      ...postJson({ favorite: true }),
+      method: 'PUT',
+    })
+
+    expect(response.status).toBe(404)
+  })
+
+  it('正常系: 交通費が実費の案件で退勤した場合、申告した額が上限までで記録されること', async () => {
+    const now = Date.now()
+    await new D1MissionRepository(createDb(env.DB)).addMissing([
+      buildMission({
+        id: 'capped',
+        startsAt: now + 10 * 60_000,
+        endsAt: now + 3 * HOUR,
+        checkinCode: 'CAP123',
+        transportKind: 'capped',
+        transportYen: 1000,
+      }),
+    ])
+    const visit = createVisitor()
+    const applied = await visit('/missions/capped/apply', postJson())
+    const { assignment } = assignmentResultSchema.parse(await applied.json())
+    await visit(`/assignments/${assignment.id}/check-in`, postJson({ code: 'CAP123' }))
+
+    const response = await visit(
+      `/assignments/${assignment.id}/check-out`,
+      postJson({ outcome: 'done', transportClaimYen: 1800 }),
+    )
+
+    expect(assignmentResultSchema.parse(await response.json()).assignment.transportYen).toBe(1000)
   })
 })

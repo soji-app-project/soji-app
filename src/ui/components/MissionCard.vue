@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { MissionDto } from '@/contract/api'
 import { distanceKm, type GeoPoint } from '@/domain/geo'
 import { meetsRank, type Rank } from '@/domain/rank'
-import { formatDay, formatTimeRange, formatUntil, formatYen } from '../lib/format'
+import { formatDay, formatTimeRange, formatUntil, formatYen, transportLabel } from '../lib/format'
 import AppIcon from './AppIcon.vue'
 import RankBadge from './RankBadge.vue'
 
@@ -28,6 +28,7 @@ const availability = computed(() => {
   if (seatsLeft.value === 0) return '満員'
   return `残り ${seatsLeft.value} 枠`
 })
+const transport = computed(() => transportLabel(props.mission))
 const open = computed(() => !locked.value && seatsLeft.value > 0)
 // 枠の印は、数えられる人数のときだけ出す
 const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
@@ -40,7 +41,6 @@ const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
     :class="{ 'card--closed plate--dim': !open }"
   >
     <div class="card__top">
-      <span class="card__until">開始まで {{ formatUntil(mission.startsAt, now) }}</span>
       <RankBadge :rank="mission.requiredRank" />
     </div>
     <h2 class="card__title">{{ mission.title }}</h2>
@@ -52,6 +52,7 @@ const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
         <span class="num">
           {{ formatDay(mission.startsAt) }} {{ formatTimeRange(mission.startsAt, mission.endsAt) }}
         </span>
+        <span class="card__until">{{ formatUntil(mission.startsAt, now) }}</span>
       </li>
       <li>
         <AppIcon name="pin" />
@@ -77,7 +78,10 @@ const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
         <AppIcon v-else name="people" />
         <span>{{ availability }}</span>
       </p>
-      <p class="card__reward num">{{ formatYen(mission.rewardYen) }}</p>
+      <p class="card__money">
+        <span class="card__reward num">{{ formatYen(mission.rewardYen) }}</span>
+        <span v-if="transport" class="card__transport">＋ 交通費 {{ transport }}</span>
+      </p>
     </div>
   </RouterLink>
 </template>
@@ -111,8 +115,10 @@ const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
 .card__top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
+  /* 右上には、一覧の側が重ねるお気に入りのボタンが来る */
+  min-height: 44px;
+  padding-right: 148px;
 }
 
 .card__until {
@@ -122,7 +128,7 @@ const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
 }
 
 .card__title {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
   font-size: 17px;
   font-weight: 700;
   line-height: 1.4;
@@ -173,6 +179,19 @@ const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
   font-size: 14px;
   font-weight: 700;
   color: var(--accent);
+}
+
+.card__money {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.card__transport {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
 }
 
 .card__reward {

@@ -1,3 +1,5 @@
+import { isDemoCompany } from '@/domain/company'
+import { err, ok, type Result } from '@/domain/result'
 import type { VenueRepository } from '@/domain/repositories'
 import type { Venue } from '@/domain/venue'
 import type { Clock, IdGenerator } from '../ports'
@@ -12,7 +14,9 @@ export class CreateVenue {
     private readonly ids: IdGenerator,
   ) {}
 
-  async execute(companyId: string, input: VenueInput): Promise<Venue> {
+  async execute(companyId: string, input: VenueInput): Promise<Result<Venue, 'DEMO_LIMIT'>> {
+    // 見本の企業は、用意した見本の店舗だけを使う（実在の施設を名乗る案件を出せないように）
+    if (isDemoCompany(companyId)) return err('DEMO_LIMIT')
     const venue: Venue = {
       ...input,
       id: this.ids.next(),
@@ -20,7 +24,7 @@ export class CreateVenue {
       createdAt: this.clock.now(),
     }
     await this.venues.add(venue)
-    return venue
+    return ok(venue)
   }
 }
 

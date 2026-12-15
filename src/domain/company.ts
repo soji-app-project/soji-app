@@ -48,3 +48,17 @@ export function afterSuccessfulLogin(company: Company): Company {
 export function isSessionValid(session: CompanySession, now: number): boolean {
   return now < session.expiresAt
 }
+
+// お試し用の、みんなで共有する見本の企業
+export const DEMO_COMPANY_ID = 'demo-company'
+// 見本の企業が同時に掲載できる（まだ終わっていない）案件の数
+export const DEMO_MAX_OPEN_MISSIONS = 10
+
+export function isDemoCompany(companyId: string | null): boolean {
+  return companyId === DEMO_COMPANY_ID
+}
+
+// その企業として操作できるか。見本の企業は、お試しの公開のあいだだけ使える
+export function canActAsCompany(companyId: string, demoEnabled: boolean): boolean {
+  return demoEnabled || !isDemoCompany(companyId)
+}

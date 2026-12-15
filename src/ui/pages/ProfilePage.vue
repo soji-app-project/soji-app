@@ -57,6 +57,9 @@ onMounted(() => void me.run())
         <dd class="stats__value stats__value--reward">
           {{ formatYen(me.data.value.confirmedRewardYen) }}
         </dd>
+        <dd v-if="me.data.value.confirmedTransportYen > 0" class="stats__note">
+          ＋ 交通費 {{ formatYen(me.data.value.confirmedTransportYen) }}
+        </dd>
       </HudPanel>
     </dl>
 
@@ -83,6 +86,12 @@ onMounted(() => void me.run())
 </template>
 
 <style scoped>
+.stats__note {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
 .reach {
   margin-top: var(--space-3);
 }

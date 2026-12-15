@@ -6,10 +6,12 @@ import type { MissionDraftBody, VenueDto } from '@/contract/api'
 import {
   judgeMissionChange,
   judgeMissionDraft,
+  MAX_TRANSPORT_YEN,
   minimumRewardYen,
   MISSION_MAX_CAPACITY,
   MISSION_MAX_MS,
   MISSION_MIN_MS,
+  type TransportKind,
 } from '@/domain/mission'
 import { RANKS, type Rank } from '@/domain/rank'
 import { api, ApiError } from '../api/client'
@@ -20,6 +22,7 @@ import {
   formatTimeRange,
   formatYen,
   tokyoInputToEpoch,
+  transportLabel,
 } from '../lib/format'
 import { messageFor } from '../lib/messages'
 
@@ -34,7 +37,7 @@ const DURATIONS = Array.from(
   (_, i) => MISSION_MIN_MS + i * HALF_HOUR,
 )
 const RANK_NOTE: Record<Rank, string> = {
-  C: 'はじめての方も応募できます',
+  C: 'はじめての方も可',
   B: '清掃の経験がある方',
   A: '手順を任せられる方',
   S: '仕上げの検品まで任せられる方',
@@ -59,6 +62,8 @@ const form = reactive({
   rewardYen: 0,
   requiredRank: 'C' as Rank,
   capacity: 1,
+  transportKind: 'none' as TransportKind,
+  transportYen: 0,
 })
 
 // 日時は日本時間として扱う（表示も日本時間に固定しているため）
@@ -78,7 +83,12 @@ const draft = computed<MissionDraftBody>(() => ({
   startsAt: startsAt.value,
   endsAt: endsAt.value,
   capacity: form.capacity,
+  transportKind: form.transportKind,
+  // 交通費を出さないときは、入力欄に残った額を送らない
+  transportYen: form.transportKind === 'none' ? 0 : form.transportYen,
 }))
+// 交通費を含めた、1 人あたりの支払いの上限
+const perPersonMaxYen = computed(() => form.rewardYen + draft.value.transportYen)
 
 // 決まりに合わない入力は、送る前にここで伝える（判定はサーバと同じ関数）
 const problem = computed(() => {
@@ -127,6 +137,8 @@ onMounted(async () => {
         rewardYen: mission.rewardYen,
         requiredRank: mission.requiredRank,
         capacity: mission.capacity,
+        transportKind: mission.transportKind,
+        transportYen: mission.transportYen,
       })
       fixedPlace.value = `${mission.companyName}（${mission.address}）`
       const blocked = judgeMissionChange(mission, mission.appliedCount, Date.now())
@@ -317,6 +329,40 @@ async function submit(): Promise<void> {
             </label>
           </div>
 
+          <div class="row2">
+            <label class="field">
+              <span class="field__label">交通費</span>
+              <span class="field__hint">報酬とは別に支払う額です。</span>
+              <select v-model="form.transportKind" class="field__input">
+                <option value="none">支払わない</option>
+                <option value="flat">一律の額を支払う</option>
+                <option value="capped">実費を上限まで支払う</option>
+              </select>
+            </label>
+            <label v-if="form.transportKind !== 'none'" class="field">
+              <span class="field__label">
+                {{ form.transportKind === 'flat' ? '一律の額（円）' : '上限の額（円）' }}
+              </span>
+              <span class="field__hint">
+                ¥1〜{{ formatYen(MAX_TRANSPORT_YEN) }}。{{
+                  form.transportKind === 'flat'
+                    ? '全員に同じ額を支払います。'
+                    : '本人が申告した額を上限まで支払います。'
+                }}
+              </span>
+              <input
+                v-model.number="form.transportYen"
+                class="field__input"
+                type="number"
+                inputmode="numeric"
+                required
+                min="1"
+                :max="MAX_TRANSPORT_YEN"
+                step="1"
+              />
+            </label>
+          </div>
+
           <p v-if="problem && form.rewardYen > 0" class="field__error" role="alert">
             {{ problem }}
           </p>
@@ -368,12 +414,18 @@ async function submit(): Promise<void> {
               </dd>
             </div>
             <div>
+              <dt>交通費</dt>
+              <dd>{{ transportLabel(draft) ?? '支払わない' }}</dd>
+            </div>
+            <div>
               <dt>支払う額の上限</dt>
               <dd>
                 <span class="summary-list__money">{{
-                  formatYen(form.rewardYen * form.capacity)
+                  formatYen(perPersonMaxYen * form.capacity)
                 }}</span>
-                （{{ form.capacity }} 名ぶん）
+                （{{ form.capacity }} 名ぶん{{
+                  draft.transportYen > 0 ? '。交通費を含みます' : ''
+                }}）
               </dd>
             </div>
             <div>

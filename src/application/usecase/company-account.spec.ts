@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { LOGIN_LOCK_MS, MAX_FAILED_LOGINS, SESSION_MS } from '@/domain/company'
+import { DEMO_COMPANY_ID, LOGIN_LOCK_MS, MAX_FAILED_LOGINS, SESSION_MS } from '@/domain/company'
 import { NOW } from '@/testing/fixtures'
 import {
   FixedClock,
   InMemoryCompanyRepository,
   InMemoryCompanySessionRepository,
+  InMemoryVenueRepository,
   plainHasher,
   SequentialIds,
   SequentialTokens,
 } from '@/testing/in-memory'
 import {
   AuthenticateCompany,
+  EnterDemoCompany,
   LoginCompany,
   LogoutCompany,
   RegisterCompany,
@@ -21,7 +23,10 @@ function setup() {
   const sessions = new InMemoryCompanySessionRepository()
   const tokens = new SequentialTokens()
   const clock = new FixedClock(NOW)
+  const venues = new InMemoryVenueRepository()
   return {
+    venues,
+    enterDemo: new EnterDemoCompany(companies, sessions, venues, tokens, clock),
     companies,
     sessions,
     clock,
@@ -34,7 +39,8 @@ function setup() {
       new SequentialIds('company'),
     ),
     login: new LoginCompany(companies, sessions, plainHasher, tokens, clock),
-    authenticate: new AuthenticateCompany(companies, sessions, tokens, clock),
+    authenticate: new AuthenticateCompany(companies, sessions, tokens, clock, true),
+    authenticateAfterDemo: new AuthenticateCompany(companies, sessions, tokens, clock, false),
     logout: new LogoutCompany(sessions, tokens),
   }
 }
@@ -145,5 +151,56 @@ describe('AuthenticateCompany', () => {
     expect(await authenticate.execute(token)).not.toBeNull()
     await logout.execute(token)
     expect(await authenticate.execute(token)).toBeNull()
+  })
+})
+
+describe('EnterDemoCompany', () => {
+  it('正常系: 初めて入る場合、見本の企業と店舗を 1 つ作り、ログインした状態になること', async () => {
+    const { enterDemo, authenticate, venues } = setup()
+
+    const signedIn = await enterDemo.execute()
+
+    expect(signedIn.company.id).toBe(DEMO_COMPANY_ID)
+    expect((await authenticate.execute(signedIn.token))?.id).toBe(DEMO_COMPANY_ID)
+    expect(await venues.listByCompany(DEMO_COMPANY_ID)).toHaveLength(1)
+  })
+
+  it('境界値: 2 回入った場合、企業も店舗も増やさず、別のログインの印を出すこと', async () => {
+    const { enterDemo, companies, venues } = setup()
+
+    const first = await enterDemo.execute()
+    const second = await enterDemo.execute()
+
+    expect(companies.items.size).toBe(1)
+    expect(await venues.listByCompany(DEMO_COMPANY_ID)).toHaveLength(1)
+    expect(second.token).not.toBe(first.token)
+  })
+
+  it('異常系: 見本の企業のメールアドレスとどんなパスワードでも、ログインできないこと', async () => {
+    const { enterDemo, login } = setup()
+    const { company } = await enterDemo.execute()
+
+    const result = await login.execute({ email: company.email, password: '' })
+
+    expect(result).toEqual({ ok: false, error: 'INVALID_CREDENTIALS' })
+  })
+})
+
+describe('AuthenticateCompany（見本の企業）', () => {
+  it('異常系: お試しの公開が終わったあとは、残っている見本の企業のログインを通さないこと', async () => {
+    const { enterDemo, authenticate, authenticateAfterDemo } = setup()
+    const { token } = await enterDemo.execute()
+
+    expect((await authenticate.execute(token))?.id).toBe(DEMO_COMPANY_ID)
+    expect(await authenticateAfterDemo.execute(token)).toBeNull()
+  })
+
+  it('正常系: お試しの公開が終わったあとも、登録した企業のログインは通すこと', async () => {
+    const { register, authenticateAfterDemo } = setup()
+    const result = await register.execute(account)
+
+    expect(result.ok && (await authenticateAfterDemo.execute(result.value.token))?.name).toBe(
+      'テスト清掃',
+    )
   })
 })

@@ -1,6 +1,14 @@
 import { distanceKm, isWithinBounds, type GeoBounds, type GeoPoint } from './geo'
 import { meetsRank, type Rank } from './rank'
 
+// 交通費の出し方。none: 出さない / flat: 一律の額 / capped: 実費を上限まで
+export const TRANSPORT_KINDS = ['none', 'flat', 'capped'] as const
+export type TransportKind = (typeof TRANSPORT_KINDS)[number]
+
+export function isTransportKind(value: string): value is TransportKind {
+  return (TRANSPORT_KINDS as readonly string[]).includes(value)
+}
+
 // 清掃の案件（時刻はすべてエポックミリ秒）
 export interface Mission {
   id: string
@@ -27,12 +35,17 @@ export interface Mission {
   companyId: string | null
   // 企業が募集を締め切った時刻（締め切っていなければ null）
   closedAt: number | null
+  // 交通費の出し方と額（flat は一律の額、capped は実費の上限。none のときは 0）
+  transportKind: TransportKind
+  transportYen: number
   // 内容の版。企業が内容を変えるたびに 1 つ進む（応募した人が見ていた内容と同じかを確かめるのに使う）
   revision: number
 }
 
 export interface MissionFilter {
   area?: string
+  // 駅名・エリア・住所（都道府県を含む）・店舗名・作業名のどれかに含まれる語（空白で区切ると、すべてを含むものに絞る）
+  keyword?: string
   minRewardYen?: number
   maxWalkMinutes?: number
   // このランクのワーカーが応募できる案件だけに絞る
@@ -43,8 +56,42 @@ export interface MissionFilter {
   near?: { center: GeoPoint; radiusKm: number }
 }
 
+// 全角・半角と大文字・小文字の違いを無視して比べるための形にする
+function normalizeText(text: string): string {
+  return text.normalize('NFKC').toLowerCase()
+}
+
+// 検索語を、比べる語の並びにする（「新宿駅」は駅名の「新宿」に当たるよう、末尾の「駅」を外す）
+export function keywordTerms(keyword: string): string[] {
+  return normalizeText(keyword)
+    .split(/\s+/)
+    .map((term) => (term.length > 1 && term.endsWith('駅') ? term.slice(0, -1) : term))
+    .filter((term) => term !== '')
+}
+
+export function matchesKeyword(
+  mission: Pick<
+    Mission,
+    'area' | 'address' | 'nearestStation' | 'companyName' | 'siteName' | 'title'
+  >,
+  keyword: string,
+): boolean {
+  const haystack = normalizeText(
+    [
+      mission.area,
+      mission.address,
+      mission.nearestStation,
+      mission.companyName,
+      mission.siteName,
+      mission.title,
+    ].join('\n'),
+  )
+  return keywordTerms(keyword).every((term) => haystack.includes(term))
+}
+
 export function matchesFilter(mission: Mission, filter: MissionFilter): boolean {
   if (filter.area !== undefined && mission.area !== filter.area) return false
+  if (filter.keyword !== undefined && !matchesKeyword(mission, filter.keyword)) return false
   if (filter.minRewardYen !== undefined && mission.rewardYen < filter.minRewardYen) return false
   if (filter.maxWalkMinutes !== undefined && mission.walkMinutes > filter.maxWalkMinutes)
     return false
@@ -77,6 +124,8 @@ export interface MissionDraft {
   startsAt: number
   endsAt: number
   capacity: number
+  transportKind: TransportKind
+  transportYen: number
 }
 
 const MINUTE_MS = 60_000
@@ -91,6 +140,8 @@ export const MISSION_MAX_MS = 6 * HOUR_MS
 export const MIN_HOURLY_YEN = 1226
 export const MISSION_MIN_CAPACITY = 1
 export const MISSION_MAX_CAPACITY = 20
+// 交通費の額（一律の額・実費の上限）の上限
+export const MAX_TRANSPORT_YEN = 5000
 
 // その時間帯の案件に付けられる報酬の下限（1 円未満は切り上げ）
 export function minimumRewardYen(startsAt: number, endsAt: number): number {
@@ -98,7 +149,11 @@ export function minimumRewardYen(startsAt: number, endsAt: number): number {
 }
 
 export type MissionDraftError =
-  'START_TOO_SOON' | 'DURATION_OUT_OF_RANGE' | 'REWARD_BELOW_MINIMUM' | 'CAPACITY_OUT_OF_RANGE'
+  | 'START_TOO_SOON'
+  | 'DURATION_OUT_OF_RANGE'
+  | 'REWARD_BELOW_MINIMUM'
+  | 'CAPACITY_OUT_OF_RANGE'
+  | 'TRANSPORT_OUT_OF_RANGE'
 
 // 登録・変更の内容が決まりに合っているか（合っていれば null）
 export function judgeMissionDraft(draft: MissionDraft, now: number): MissionDraftError | null {
@@ -109,7 +164,23 @@ export function judgeMissionDraft(draft: MissionDraft, now: number): MissionDraf
     return 'REWARD_BELOW_MINIMUM'
   if (draft.capacity < MISSION_MIN_CAPACITY || draft.capacity > MISSION_MAX_CAPACITY)
     return 'CAPACITY_OUT_OF_RANGE'
+  // 交通費を出すなら 1 円以上・上限以内。出さないなら額は 0（下限の判定に交通費は含めない）
+  const transportOk =
+    draft.transportKind === 'none'
+      ? draft.transportYen === 0
+      : draft.transportYen >= 1 && draft.transportYen <= MAX_TRANSPORT_YEN
+  if (!transportOk) return 'TRANSPORT_OUT_OF_RANGE'
   return null
+}
+
+// 退勤のときに決まる交通費。一律ならその額、実費なら申告した額を上限まで
+export function transportPayYen(
+  mission: Pick<Mission, 'transportKind' | 'transportYen'>,
+  claimedYen: number,
+): number {
+  if (mission.transportKind === 'none') return 0
+  if (mission.transportKind === 'flat') return mission.transportYen
+  return Math.min(Math.max(0, Math.floor(claimedYen)), mission.transportYen)
 }
 
 export type MissionChangeError = 'ENDED' | 'CLOSED' | 'HAS_APPLICANTS'

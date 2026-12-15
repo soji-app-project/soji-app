@@ -5,10 +5,14 @@ import {
   InMemoryAssignmentRepository,
   InMemoryMissionRepository,
   InMemoryWorkerRepository,
+  InMemoryFavoriteRepository,
 } from '@/testing/in-memory'
 import { ListSiteMissions } from './list-site-missions'
 
-function build(assignments: ReturnType<typeof buildAssignment>[]) {
+function build(
+  assignments: ReturnType<typeof buildAssignment>[],
+  favorites = new InMemoryFavoriteRepository(),
+) {
   return new ListSiteMissions(
     new InMemoryMissionRepository([
       buildMission({ id: 'ended', startsAt: NOW - 6 * HOUR, endsAt: NOW - 2 * HOUR }),
@@ -16,6 +20,7 @@ function build(assignments: ReturnType<typeof buildAssignment>[]) {
     ]),
     new InMemoryAssignmentRepository(assignments),
     new InMemoryWorkerRepository([buildWorker()]),
+    favorites,
     new FixedClock(NOW),
   )
 }
@@ -75,5 +80,15 @@ describe('ListSiteMissions', () => {
     const listed = await build([cancelled]).execute(null)
 
     expect(listed[0]).toMatchObject({ appliedCount: 0, crew: [] })
+  })
+
+  it('正常系: お気に入りに入れているワーカーがいる場合、案件ごとの人数を返すこと', async () => {
+    const favorites = new InMemoryFavoriteRepository()
+    await favorites.add('worker-1', 'open')
+    await favorites.add('worker-2', 'open')
+
+    const listed = await build([], favorites).execute(null)
+
+    expect(listed.map((m) => [m.mission.id, m.favoriteCount])).toEqual([['open', 2]])
   })
 })

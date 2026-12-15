@@ -5,6 +5,7 @@ import {
   missionListSchema,
   missionResultSchema,
   siteMissionListSchema,
+  venueListSchema,
   venueResultSchema,
 } from '@/contract/api'
 import { PASSWORD_MIN } from '@/contract/api'
@@ -70,6 +71,8 @@ const draft = () => {
     startsAt,
     endsAt: startsAt + 3 * HOUR,
     capacity: 2,
+    transportKind: 'none',
+    transportYen: 0,
   }
 }
 
@@ -94,6 +97,7 @@ describe('企業向けの API', () => {
 
   beforeEach(async () => {
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM mission_favorites'),
       env.DB.prepare('DELETE FROM assignments'),
       env.DB.prepare('DELETE FROM workers'),
       env.DB.prepare('DELETE FROM missions'),
@@ -409,5 +413,89 @@ describe('企業向けの API', () => {
     expect(response.status).toBe(401)
     const row = await env.DB.prepare('SELECT closed_at AS c FROM missions').first<{ c: unknown }>()
     expect(row?.c).toBeNull()
+  })
+
+  it('正常系: お試しの公開のあいだは、登録なしで見本の企業として入り、店舗が 1 つ用意されていること', async () => {
+    const app = createApp()
+    const demoEnv = { ...env, DEMO_MODE: 'true' }
+    const call = (path: string, init?: RequestInit) =>
+      app.fetch(new Request(`https://soji.test/api${path}`, init), demoEnv)
+
+    const available = await call('/company/demo')
+    const entered = await call('/company/demo', json('POST'))
+    const cookie = (entered.headers.getSetCookie()[0] ?? '').split(';')[0] ?? ''
+    const venues = await call('/company/venues', { headers: { cookie } })
+
+    expect(await available.json()).toEqual({ available: true })
+    expect(companyResultSchema.parse(await entered.json()).company.name).toContain('見本')
+    expect(venueListSchema.parse(await venues.json()).venues).toHaveLength(1)
+  })
+
+  it('異常系: お試しの公開でない場合、見本の企業として入れないこと', async () => {
+    const browser = createBrowser()
+
+    const available = await browser('/company/demo')
+    const entered = await browser('/company/demo', json('POST'))
+
+    expect(await available.json()).toEqual({ available: false })
+    expect(entered.status).toBe(404)
+  })
+
+  it('異常系: 見本の企業からは、登録した企業の案件が見えず、変更も店舗の登録もできないこと', async () => {
+    const { mission } = await setupCompany('real@example.com')
+    const app = createApp()
+    const demoEnv = { ...env, DEMO_MODE: 'true' }
+    const entered = await app.fetch(
+      new Request('https://soji.test/api/company/demo', json('POST')),
+      demoEnv,
+    )
+    const cookie = (entered.headers.getSetCookie()[0] ?? '').split(';')[0] ?? ''
+    const call = (path: string, init: RequestInit = {}) =>
+      app.fetch(
+        new Request(`https://soji.test/api${path}`, {
+          ...init,
+          headers: { ...(init.headers as Record<string, string>), cookie },
+        }),
+        demoEnv,
+      )
+
+    const list = await call('/company/missions')
+    const update = await call(`/company/missions/${mission.id}`, json('PUT', draft()))
+    const close = await call(`/company/missions/${mission.id}/close`, json('POST'))
+    const venue = await call('/company/venues', json('POST', venueBody))
+
+    const ids = siteMissionListSchema.parse(await list.json()).missions.map((m) => m.id)
+    expect(ids).not.toContain(mission.id)
+    expect(update.status).toBe(404)
+    expect(close.status).toBe(404)
+    expect(await venue.json()).toEqual({ error: 'DEMO_LIMIT' })
+  })
+
+  it('異常系: お試しの公開を終えたあとは、見本の企業のログインの印が残っていても 401 になること', async () => {
+    const app = createApp()
+    const entered = await app.fetch(
+      new Request('https://soji.test/api/company/demo', json('POST')),
+      { ...env, DEMO_MODE: 'true' },
+    )
+    const cookie = (entered.headers.getSetCookie()[0] ?? '').split(';')[0] ?? ''
+
+    const after = await app.fetch(
+      new Request('https://soji.test/api/company/venues', { headers: { cookie } }),
+      env,
+    )
+
+    expect(after.status).toBe(401)
+  })
+
+  it('異常系: よそのサイトから見本の企業に入ろうとした場合、401 になること', async () => {
+    const response = await createApp().fetch(
+      new Request('https://soji.test/api/company/demo', {
+        ...json('POST'),
+        headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+      }),
+      { ...env, DEMO_MODE: 'true' },
+    )
+
+    expect(response.status).toBe(401)
   })
 })

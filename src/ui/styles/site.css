@@ -67,7 +67,8 @@
 
 .theme-site .field__input {
   width: 100%;
-  min-height: 60px;
+  height: 64px;
+  min-height: 64px;
   padding: var(--space-2) var(--space-3);
   font-size: 1em;
   color: var(--text);
@@ -77,6 +78,7 @@
 }
 
 .theme-site textarea.field__input {
+  height: auto;
   min-height: 160px;
   line-height: 1.7;
   resize: vertical;
@@ -101,6 +103,16 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
+}
+
+/* 横に並ぶ欄は、補足の行数が違っても、ラベルを上・入力欄を下にそろえる */
+.theme-site .row2 > .field {
+  display: flex;
+  flex-direction: column;
+}
+
+.theme-site .row2 > .field > .field__input {
+  margin-top: auto;
 }
 
 /* 確認の段で見せる、入力した内容の一覧 */

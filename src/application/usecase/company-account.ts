@@ -1,13 +1,19 @@
 import {
   afterFailedLogin,
   afterSuccessfulLogin,
+  canActAsCompany,
+  DEMO_COMPANY_ID,
   isLoginLocked,
   isSessionValid,
   normalizeEmail,
   SESSION_MS,
   type Company,
 } from '@/domain/company'
-import type { CompanyRepository, CompanySessionRepository } from '@/domain/repositories'
+import type {
+  CompanyRepository,
+  CompanySessionRepository,
+  VenueRepository,
+} from '@/domain/repositories'
 import { err, ok, type Result } from '@/domain/result'
 import type { Clock, IdGenerator, PasswordHasher, SessionTokens } from '../ports'
 
@@ -105,6 +111,55 @@ export class LoginCompany {
   }
 }
 
+// お試し用: だれでも入れる見本の企業としてログインした状態にする（登録コードもパスワードも要らない）
+// 見本の企業はみんなで共有するので、登録した内容はほかの人からも見える
+export class EnterDemoCompany {
+  constructor(
+    private readonly companies: CompanyRepository,
+    private readonly sessions: CompanySessionRepository,
+    private readonly venues: VenueRepository,
+    private readonly tokens: SessionTokens,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(): Promise<SignedIn> {
+    const now = this.clock.now()
+    let company = await this.companies.findById(DEMO_COMPANY_ID)
+    if (!company) {
+      company = {
+        id: DEMO_COMPANY_ID,
+        name: '見本の企業（お試し用）',
+        // 届かないアドレスと空のハッシュにして、パスワードではログインできないようにする
+        email: 'demo@soji.invalid',
+        passwordHash: '',
+        passwordSalt: '',
+        failedLogins: 0,
+        lockedUntil: null,
+        createdAt: now,
+      }
+      // 同時に来た別の入場が先に作っていれば、そちらを使う
+      if (!(await this.companies.add(company)) && !(await this.companies.findById(DEMO_COMPANY_ID)))
+        throw new Error('demo company could not be created: its email is taken by another company')
+    }
+    // すぐ案件を登録できるよう、店舗を 1 つ置いておく
+    if ((await this.venues.listByCompany(DEMO_COMPANY_ID)).length === 0) {
+      await this.venues.add({
+        id: 'demo-venue',
+        companyId: DEMO_COMPANY_ID,
+        name: '見本ホテル 東京駅前',
+        address: '東京都千代田区丸の内 1-9-1 見本ビル 5 階',
+        area: '丸の内',
+        nearestStation: '東京',
+        walkMinutes: 3,
+        lat: 35.6812,
+        lng: 139.7671,
+        createdAt: now,
+      })
+    }
+    return openSession(this.sessions, this.tokens, company, now)
+  }
+}
+
 // Cookie の値から、ログイン中の企業を求める（期限切れ・不明な値は null）
 export class AuthenticateCompany {
   constructor(
@@ -112,12 +167,15 @@ export class AuthenticateCompany {
     private readonly sessions: CompanySessionRepository,
     private readonly tokens: SessionTokens,
     private readonly clock: Clock,
+    // お試しの公開のあいだか（終わったあとは、残っている見本の企業のログインを通さない）
+    private readonly demoEnabled = false,
   ) {}
 
   async execute(token: string | undefined): Promise<Company | null> {
     if (!token) return null
     const session = await this.sessions.findByTokenHash(await this.tokens.hashOf(token))
     if (!session || !isSessionValid(session, this.clock.now())) return null
+    if (!canActAsCompany(session.companyId, this.demoEnabled)) return null
     return this.companies.findById(session.companyId)
   }
 }

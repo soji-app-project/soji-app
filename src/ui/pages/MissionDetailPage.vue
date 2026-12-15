@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { ApplyErrorCode } from '@/contract/api'
 import { api } from '../api/client'
+import FavoriteButton from '../components/FavoriteButton.vue'
 import HudPanel from '../components/HudPanel.vue'
 import NextLink from '../components/NextLink.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -10,7 +11,14 @@ import RankBadge from '../components/RankBadge.vue'
 import RankScale from '../components/RankScale.vue'
 import StateBlock from '../components/StateBlock.vue'
 import { useAsync } from '../composables/use-async'
-import { placeUrl, formatDay, formatTime, formatTimeRange, formatYen } from '../lib/format'
+import {
+  placeUrl,
+  formatDay,
+  formatTime,
+  formatTimeRange,
+  formatYen,
+  transportLabel,
+} from '../lib/format'
 import { messageFor } from '../lib/messages'
 
 const props = defineProps<{ id: string }>()
@@ -36,6 +44,7 @@ const blockedLabel = computed(() => {
   const blockedBy = detail.data.value?.blockedBy
   return blockedBy ? BLOCKED_LABEL[blockedBy] : null
 })
+const transport = computed(() => (mission.value ? transportLabel(mission.value) : null))
 const seatsLeft = computed(() =>
   mission.value ? Math.max(0, mission.value.capacity - mission.value.appliedCount) : 0,
 )
@@ -101,7 +110,13 @@ onMounted(() => void detail.run())
     <HudPanel>
       <div class="brief__top">
         <RankBadge :rank="mission.requiredRank" />
-        <span class="brief__rank">以上のワーカーが出撃できます</span>
+        <span class="brief__rank">以上で出撃可</span>
+        <FavoriteButton
+          class="brief__fav"
+          compact
+          :mission-id="mission.id"
+          :favorite="detail.data.value?.favorite ?? false"
+        />
       </div>
       <h2 class="brief__title">{{ mission.title }}</h2>
       <p class="brief__company">{{ mission.companyName }}・{{ mission.siteName }}</p>
@@ -109,6 +124,16 @@ onMounted(() => void detail.run())
         <span class="brief__reward-label">報酬</span>
         <span class="brief__reward-value">{{ formatYen(mission.rewardYen) }}</span>
       </div>
+      <p v-if="transport" class="brief__transport">
+        ＋ 交通費 {{ transport }}
+        <span class="brief__transport-note">
+          {{
+            mission.transportKind === 'flat'
+              ? '報酬とは別に支払われます'
+              : '退勤のときに往復の額を入力します'
+          }}
+        </span>
+      </p>
     </HudPanel>
 
     <dl class="facts">
@@ -174,6 +199,24 @@ onMounted(() => void detail.run())
 </template>
 
 <style scoped>
+.brief__transport {
+  margin-top: var(--space-1);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-dim);
+  text-align: right;
+}
+
+.brief__transport-note {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.brief__fav {
+  margin-left: auto;
+}
+
 .brief__top {
   display: flex;
   align-items: center;

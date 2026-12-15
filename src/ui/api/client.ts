@@ -3,6 +3,8 @@ import {
   assignmentListSchema,
   assignmentResultSchema,
   companyResultSchema,
+  demoAvailabilitySchema,
+  favoriteResultSchema,
   missionResultSchema,
   okSchema,
   venueListSchema,
@@ -71,8 +73,14 @@ export const api = {
   myAssignments: () => request(assignmentListSchema, '/assignments'),
   checkIn: (id: string, code: string) =>
     request(assignmentResultSchema, `/assignments/${seg(id)}/check-in`, post({ code })),
-  checkOut: (id: string, outcome: WorkOutcomeDto) =>
-    request(assignmentResultSchema, `/assignments/${seg(id)}/check-out`, post({ outcome })),
+  checkOut: (id: string, outcome: WorkOutcomeDto, transportClaimYen?: number) =>
+    request(
+      assignmentResultSchema,
+      `/assignments/${seg(id)}/check-out`,
+      post({ outcome, transportClaimYen }),
+    ),
+  setFavorite: (id: string, favorite: boolean) =>
+    request(favoriteResultSchema, `/missions/${seg(id)}/favorite`, send('PUT', { favorite })),
   cancel: (id: string) => request(assignmentResultSchema, `/assignments/${seg(id)}/cancel`, post()),
   review: (key: string, id: string, decision: 'approve' | 'partial') =>
     request(assignmentResultSchema, `/site/assignments/${seg(id)}/review`, {
@@ -85,6 +93,8 @@ export const api = {
     request(companyResultSchema, '/company/register', post(body)),
   companyLogin: (email: string, password: string) =>
     request(companyResultSchema, '/company/login', post({ email, password })),
+  companyDemoAvailable: () => request(demoAvailabilitySchema, '/company/demo'),
+  companyDemoEnter: () => request(companyResultSchema, '/company/demo', post()),
   companyLogout: () => request(okSchema, '/company/logout', post()),
   venues: () => request(venueListSchema, '/company/venues'),
   createVenue: (body: VenueBody) => request(venueResultSchema, '/company/venues', post(body)),

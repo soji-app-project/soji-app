@@ -2,6 +2,7 @@ import { holdsSeat, settle, type Assignment } from '@/domain/assignment'
 import type { Mission } from '@/domain/mission'
 import type {
   AssignmentRepository,
+  FavoriteRepository,
   MissionRepository,
   WorkerRepository,
 } from '@/domain/repositories'
@@ -11,6 +12,8 @@ import type { Clock } from '../ports'
 export interface SiteMission {
   mission: Mission
   appliedCount: number
+  // お気に入りに入れているワーカーの人数
+  favoriteCount: number
   // この案件に来る・来ている・来たワーカー（取り消した人は含めない）
   crew: { assignment: Assignment; worker: Worker }[]
 }
@@ -22,6 +25,7 @@ export class ListSiteMissions {
     private readonly missions: MissionRepository,
     private readonly assignments: AssignmentRepository,
     private readonly workers: WorkerRepository,
+    private readonly favorites: FavoriteRepository,
     private readonly clock: Clock,
   ) {}
 
@@ -40,6 +44,7 @@ export class ListSiteMissions {
       .sort((a, b) => a.startsAt - b.startsAt)
     const all = await this.assignments.findByMissions(missions.map((m) => m.id))
     const workers = await this.workers.findByIds([...new Set(all.map((a) => a.workerId))])
+    const favoriteCounts = await this.favorites.countByMissions(missions.map((m) => m.id))
     const workerById = new Map(workers.map((w) => [w.id, w]))
     return missions.map((mission) => {
       const crew = all
@@ -49,7 +54,12 @@ export class ListSiteMissions {
           return worker ? [{ assignment: settle(a, mission, now), worker }] : []
         })
         .sort((a, b) => a.assignment.appliedAt - b.assignment.appliedAt)
-      return { mission, appliedCount: crew.length, crew }
+      return {
+        mission,
+        appliedCount: crew.length,
+        favoriteCount: favoriteCounts.get(mission.id) ?? 0,
+        crew,
+      }
     })
   }
 }

@@ -33,6 +33,8 @@ export function toMissionDto(mission: Mission, appliedCount: number): MissionDto
     appliedCount,
     closedAt: mission.closedAt,
     revision: mission.revision,
+    transportKind: mission.transportKind,
+    transportYen: mission.transportYen,
   }
 }
 
@@ -40,6 +42,7 @@ export function toSiteMissionDto(site: SiteMission): SiteMissionDto {
   return {
     ...toMissionDto(site.mission, site.appliedCount),
     checkinCode: site.mission.checkinCode,
+    favoriteCount: site.favoriteCount,
     crew: site.crew.map(({ assignment, worker }) => ({
       assignment: toAssignmentDto(assignment),
       workerName: worker.name,
@@ -77,6 +80,7 @@ export function toAssignmentDto(assignment: Assignment): AssignmentDto {
     autoApprovalDueAt: autoApprovalDueAt(assignment),
     outcome: assignment.outcome,
     payYen: assignment.payYen,
+    transportYen: assignment.transportYen,
     cancelKind: assignment.cancelKind,
   }
 }

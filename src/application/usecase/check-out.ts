@@ -19,12 +19,19 @@ export class CheckOut {
     workerId: string
     assignmentId: string
     outcome: WorkOutcome
+    transportClaimYen?: number
   }): Promise<Result<Assignment, CheckOutError | 'NOT_FOUND'>> {
     const assignment = await this.assignments.findById(input.assignmentId)
     if (!assignment || assignment.workerId !== input.workerId) return err('NOT_FOUND')
     const mission = await this.missions.findById(assignment.missionId)
     if (!mission) return err('NOT_FOUND')
-    const result = checkOut(assignment, mission, input.outcome, this.clock.now())
+    const result = checkOut(
+      assignment,
+      mission,
+      input.outcome,
+      this.clock.now(),
+      input.transportClaimYen,
+    )
     if (!result.ok) return result
     // 判定のあとに別の操作で状態が変わっていたら、保存せずに失敗として返す
     const saved = await this.assignments.transition(result.value, 'working')

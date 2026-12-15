@@ -48,7 +48,7 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
 
   await card.getByRole('button', { name: '承認する' }).click()
   await expect(card).toHaveCount(0)
-  await expect(mine.getByText('支払いが確定しました ¥7,800')).toBeVisible()
+  await expect(mine.getByText('支払いが確定しました ¥8,300')).toBeVisible()
   await shot(page, '23-site-approved')
 })
 

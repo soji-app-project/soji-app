@@ -8,6 +8,8 @@ import {
   MAX_FAILED_LOGINS,
   normalizeEmail,
   type Company,
+  canActAsCompany,
+  DEMO_COMPANY_ID,
 } from './company'
 
 const NOW = 1_000_000
@@ -59,5 +61,17 @@ describe('isSessionValid', () => {
 
     expect(isSessionValid(session, NOW - 1)).toBe(true)
     expect(isSessionValid(session, NOW)).toBe(false)
+  })
+})
+
+describe('canActAsCompany', () => {
+  it('正常系: 登録した企業は、お試しの公開かどうかに関わらず操作できること', () => {
+    expect(canActAsCompany('company-1', true)).toBe(true)
+    expect(canActAsCompany('company-1', false)).toBe(true)
+  })
+
+  it('異常系: 見本の企業は、お試しの公開でないとき操作できないこと', () => {
+    expect(canActAsCompany(DEMO_COMPANY_ID, true)).toBe(true)
+    expect(canActAsCompany(DEMO_COMPANY_ID, false)).toBe(false)
   })
 })

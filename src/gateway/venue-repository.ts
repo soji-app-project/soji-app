@@ -8,7 +8,8 @@ export class D1VenueRepository implements VenueRepository {
   constructor(private readonly db: Db) {}
 
   async add(venue: Venue): Promise<void> {
-    await this.db.insert(venues).values(venue)
+    // 同じ ID の店舗がすでにあれば入れない（見本の店舗を同時に作ろうとしたとき）
+    await this.db.insert(venues).values(venue).onConflictDoNothing()
   }
 
   async findById(id: string): Promise<Venue | null> {

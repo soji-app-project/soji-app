@@ -39,6 +39,7 @@ export interface CompanySessionRepository {
 }
 
 export interface VenueRepository {
+  // 同じ ID の店舗がすでにあれば、入れずに残す
   add(venue: Venue): Promise<void>
   findById(id: string): Promise<Venue | null>
   listByCompany(companyId: string): Promise<Venue[]>
@@ -62,6 +63,15 @@ export interface AssignmentRepository {
   transition(next: Assignment, from: AssignmentStatus): Promise<boolean>
   // 案件の終了後も見続ける必要がある応募（作業中・承認待ち）
   findUnsettled(): Promise<Assignment[]>
+}
+
+// ワーカーが案件に付けた「お気に入り」
+export interface FavoriteRepository {
+  add(workerId: string, missionId: string, createdAt: number): Promise<void>
+  remove(workerId: string, missionId: string): Promise<void>
+  listMissionIds(workerId: string): Promise<string[]>
+  // 案件ごとの、お気に入りに入れている人数
+  countByMissions(missionIds: string[]): Promise<Map<string, number>>
 }
 
 export type AddAssignmentResult = 'ADDED' | 'FULL' | 'ALREADY_APPLIED' | 'CHANGED' | 'CLOSED'

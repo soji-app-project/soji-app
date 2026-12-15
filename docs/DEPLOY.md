@@ -60,7 +60,18 @@ npm run deploy                     # ビルド → 本番の DB へマイグレ�
 
 ## 本番運用を始める前に
 
-`wrangler.jsonc` の `DEMO_MODE` を `"false"` にする（見本の案件の自動補充が止まる）。その前に、企業のログインと案件の登録（フェーズ 2）が要る。
+`wrangler.jsonc` の `DEMO_MODE` を `"false"` にする。次の 3 つが止まる。
+
+- 見本の案件の自動補充
+- 見本の企業の入口（`/company/login` の「登録せずに試す」）
+- 見本の企業としてすでに入っている人の操作（ログインの印が残っていても通らない）
+
+見本の企業が掲載した案件は DB に残り、ワーカーの検索に出続ける。切り替えたら、Cloudflare の管理画面の D1（`soji-db`）の Console で次の 2 文を実行して片づける。
+
+```sql
+UPDATE missions SET closed_at = unixepoch() * 1000 WHERE company_id = 'demo-company' AND closed_at IS NULL;
+DELETE FROM company_sessions WHERE company_id = 'demo-company';
+```
 
 ## Claude Code から Cloudflare を操作する
 

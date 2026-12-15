@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { buildMission, HOUR, NOW } from '@/testing/fixtures'
-import { isOpenForApplication, matchesFilter, overlapsInTime } from './mission'
+import {
+  isOpenForApplication,
+  matchesFilter,
+  matchesKeyword,
+  overlapsInTime,
+  transportPayYen,
+} from './mission'
 
 describe('matchesFilter', () => {
   const mission = buildMission({ area: '新宿', rewardYen: 6000, walkMinutes: 5, requiredRank: 'B' })
@@ -78,5 +84,72 @@ describe('overlapsInTime', () => {
   it('正常系: 片方がもう片方をすっぽり含む場合、true を返すこと', () => {
     const inner = buildMission({ startsAt: NOW + HOUR, endsAt: NOW + 2 * HOUR })
     expect(overlapsInTime(base, inner)).toBe(true)
+  })
+})
+
+describe('matchesKeyword', () => {
+  const mission = buildMission({
+    area: '新宿',
+    address: '東京都新宿区新宿 3-1-1 テストビル 2 階',
+    nearestStation: '新宿三丁目',
+    companyName: 'ホテル ルミエール',
+    title: '客室清掃',
+  })
+
+  it('正常系: 駅名・都道府県・店舗名・作業名のどれかに含まれる語の場合、true を返すこと', () => {
+    expect(matchesKeyword(mission, '新宿三丁目')).toBe(true)
+    expect(matchesKeyword(mission, '東京都')).toBe(true)
+    expect(matchesKeyword(mission, 'ルミエール')).toBe(true)
+    expect(matchesKeyword(mission, '客室')).toBe(true)
+  })
+
+  it('正常系: 「駅」を付けた駅名の場合、駅名に当たること', () => {
+    expect(matchesKeyword(mission, '新宿三丁目駅')).toBe(true)
+  })
+
+  it('正常系: 空白で区切った語の場合、すべてを含むときだけ true を返すこと', () => {
+    expect(matchesKeyword(mission, '東京都　客室')).toBe(true)
+    expect(matchesKeyword(mission, '東京都 大阪')).toBe(false)
+  })
+
+  it('正常系: 全角と半角・大文字と小文字が違う場合、同じ語として比べること', () => {
+    expect(matchesKeyword(buildMission({ companyName: 'ABC Hotel' }), 'ａｂｃ')).toBe(true)
+  })
+
+  it('異常系: どこにも含まれない語の場合、false を返すこと', () => {
+    expect(matchesKeyword(mission, '札幌')).toBe(false)
+  })
+
+  it('境界値: 空白だけの検索語の場合、絞り込まないこと', () => {
+    expect(matchesKeyword(mission, '  ')).toBe(true)
+  })
+
+  it('正常系: matchesFilter に keyword を渡した場合、検索語で絞ること', () => {
+    expect(matchesFilter(mission, { keyword: '新宿' })).toBe(true)
+    expect(matchesFilter(mission, { keyword: '品川' })).toBe(false)
+  })
+})
+
+describe('transportPayYen', () => {
+  it('正常系: 交通費を出さない案件の場合、申告があっても 0 円になること', () => {
+    expect(transportPayYen({ transportKind: 'none', transportYen: 0 }, 800)).toBe(0)
+  })
+
+  it('正常系: 一律の案件の場合、申告に関わらず決まった額になること', () => {
+    expect(transportPayYen({ transportKind: 'flat', transportYen: 500 }, 0)).toBe(500)
+    expect(transportPayYen({ transportKind: 'flat', transportYen: 500 }, 900)).toBe(500)
+  })
+
+  it('正常系: 実費の案件で上限より少ない申告の場合、申告した額になること', () => {
+    expect(transportPayYen({ transportKind: 'capped', transportYen: 1000 }, 640)).toBe(640)
+  })
+
+  it('境界値: 実費の案件で上限ちょうど・上限を超える申告の場合、上限の額になること', () => {
+    expect(transportPayYen({ transportKind: 'capped', transportYen: 1000 }, 1000)).toBe(1000)
+    expect(transportPayYen({ transportKind: 'capped', transportYen: 1000 }, 1001)).toBe(1000)
+  })
+
+  it('異常系: 実費の案件で負の申告の場合、0 円になること', () => {
+    expect(transportPayYen({ transportKind: 'capped', transportYen: 1000 }, -1)).toBe(0)
   })
 })

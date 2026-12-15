@@ -29,6 +29,8 @@ export function buildMission(overrides: Partial<Mission> = {}): Mission {
     companyId: null,
     closedAt: null,
     revision: 0,
+    transportKind: 'none',
+    transportYen: 0,
     ...overrides,
   }
 }
@@ -49,6 +51,7 @@ export function buildAssignment(overrides: Partial<Assignment> = {}): Assignment
     approvedAt: null,
     outcome: null,
     payYen: null,
+    transportYen: null,
     cancelledAt: null,
     cancelKind: null,
     ...overrides,

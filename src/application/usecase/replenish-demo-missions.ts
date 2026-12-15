@@ -8,14 +8,25 @@ const SLOT_MS = 20 * MINUTE
 
 type Template = Omit<
   Mission,
-  'id' | 'startsAt' | 'endsAt' | 'checkinCode' | 'companyId' | 'closedAt' | 'revision'
+  | 'id'
+  | 'startsAt'
+  | 'endsAt'
+  | 'checkinCode'
+  | 'companyId'
+  | 'closedAt'
+  | 'revision'
+  | 'transportKind'
+  | 'transportYen'
 > & {
+  // 交通費（書かなければ出さない）
+  transport?: Pick<Mission, 'transportKind' | 'transportYen'>
   startsInMs: number
   durationMs: number
 }
 
 const TEMPLATES: Template[] = [
   {
+    transport: { transportKind: 'flat', transportYen: 500 },
     companyName: 'ホテル ルミエール新宿',
     siteName: '本館 8F',
     address: '東京都新宿区新宿 3-5-6 ルミエール新宿 本館 8 階',
@@ -33,6 +44,7 @@ const TEMPLATES: Template[] = [
     durationMs: 4 * HOUR,
   },
   {
+    transport: { transportKind: 'capped', transportYen: 1000 },
     companyName: 'クリーンワークス渋谷',
     siteName: 'オフィスビル 3〜5F',
     address: '東京都渋谷区道玄坂 1-2-3 渋谷ワークスビル 3 階',
@@ -139,9 +151,11 @@ export class ReplenishDemoMissions {
     // 同時に来たリクエストが同じ案件を二重に作らないよう、ID は時刻の区切りから決める
     // （区切りは「すぐ始まる案件」の開始までの時間と同じ長さなので、開始後は次の区切りの ID になる）
     const slot = Math.floor(now / SLOT_MS)
-    const created = templates.map(({ startsInMs, durationMs, ...rest }, index): Mission => {
-      return {
+    const created = templates.map(
+      ({ startsInMs, durationMs, transport, ...rest }, index): Mission => ({
         ...rest,
+        transportKind: transport?.transportKind ?? 'none',
+        transportYen: transport?.transportYen ?? 0,
         id: `demo-${slot}-${index}`,
         startsAt: now + startsInMs,
         endsAt: now + startsInMs + durationMs,
@@ -150,8 +164,8 @@ export class ReplenishDemoMissions {
         companyId: null,
         closedAt: null,
         revision: 0,
-      }
-    })
+      }),
+    )
     await this.missions.addMissing(created)
     return created.length
   }

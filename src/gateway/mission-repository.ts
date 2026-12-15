@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
-import type { Mission } from '@/domain/mission'
+import { isTransportKind, type Mission } from '@/domain/mission'
 import { isRank } from '@/domain/rank'
 import type { MissionRepository } from '@/domain/repositories'
 import type { Db } from '@/infra/db/client'
@@ -9,7 +9,9 @@ type Row = typeof missions.$inferSelect
 
 function toMission(row: Row): Mission {
   if (!isRank(row.requiredRank)) throw new Error(`unknown rank: ${row.requiredRank}`)
-  return { ...row, requiredRank: row.requiredRank }
+  if (!isTransportKind(row.transportKind))
+    throw new Error(`unknown transport kind: ${row.transportKind}`)
+  return { ...row, requiredRank: row.requiredRank, transportKind: row.transportKind }
 }
 
 export class D1MissionRepository implements MissionRepository {
@@ -57,6 +59,8 @@ export class D1MissionRepository implements MissionRepository {
         startsAt: mission.startsAt,
         endsAt: mission.endsAt,
         capacity: mission.capacity,
+        transportKind: mission.transportKind,
+        transportYen: mission.transportYen,
         revision: mission.revision,
       })
       .where(

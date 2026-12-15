@@ -6,6 +6,7 @@ import {
   judgeMissionClose,
   judgeMissionDraft,
   minimumRewardYen,
+  MAX_TRANSPORT_YEN,
   MIN_HOURLY_YEN,
   MISSION_LEAD_MS,
   MISSION_MAX_CAPACITY,
@@ -23,6 +24,8 @@ const draft = (overrides: Partial<MissionDraft> = {}): MissionDraft => ({
   startsAt: NOW + 2 * HOUR,
   endsAt: NOW + 5 * HOUR,
   capacity: 2,
+  transportKind: 'none',
+  transportYen: 0,
   ...overrides,
 })
 
@@ -73,6 +76,43 @@ describe('judgeMissionDraft', () => {
     expect(with_(MISSION_MAX_CAPACITY)).toBeNull()
     expect(with_(0)).toBe('CAPACITY_OUT_OF_RANGE')
     expect(with_(MISSION_MAX_CAPACITY + 1)).toBe('CAPACITY_OUT_OF_RANGE')
+  })
+})
+
+describe('judgeMissionDraft（交通費）', () => {
+  it('正常系: 一律または実費で 1 円以上・上限以内の場合、決まりに合うこと', () => {
+    expect(judgeMissionDraft(draft({ transportKind: 'flat', transportYen: 1 }), NOW)).toBeNull()
+    expect(
+      judgeMissionDraft(draft({ transportKind: 'capped', transportYen: MAX_TRANSPORT_YEN }), NOW),
+    ).toBeNull()
+  })
+
+  it('異常系: 交通費を出すのに 0 円・上限を超える額の場合、TRANSPORT_OUT_OF_RANGE になること', () => {
+    expect(judgeMissionDraft(draft({ transportKind: 'flat', transportYen: 0 }), NOW)).toBe(
+      'TRANSPORT_OUT_OF_RANGE',
+    )
+    expect(
+      judgeMissionDraft(
+        draft({ transportKind: 'capped', transportYen: MAX_TRANSPORT_YEN + 1 }),
+        NOW,
+      ),
+    ).toBe('TRANSPORT_OUT_OF_RANGE')
+  })
+
+  it('異常系: 交通費を出さないのに額が入っている場合、TRANSPORT_OUT_OF_RANGE になること', () => {
+    expect(judgeMissionDraft(draft({ transportKind: 'none', transportYen: 500 }), NOW)).toBe(
+      'TRANSPORT_OUT_OF_RANGE',
+    )
+  })
+
+  it('境界値: 報酬の下限の判定に、交通費を含めないこと', () => {
+    const min = minimumRewardYen(NOW + 2 * HOUR, NOW + 5 * HOUR)
+    expect(
+      judgeMissionDraft(
+        draft({ rewardYen: min - 1, transportKind: 'flat', transportYen: 1000 }),
+        NOW,
+      ),
+    ).toBe('REWARD_BELOW_MINIMUM')
   })
 })
 

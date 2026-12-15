@@ -3,7 +3,7 @@ import QRCode from 'qrcode'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { CrewMemberDto, SiteMissionDto } from '@/contract/api'
-import { partialPayYen } from '@/domain/assignment'
+import { partialPayYen, totalPayYen } from '@/domain/assignment'
 import { judgeMissionChange, judgeMissionClose } from '@/domain/mission'
 import { api, ApiError } from '../api/client'
 import StateBlock from '../components/StateBlock.vue'
@@ -304,9 +304,21 @@ onBeforeUnmount(() => clearInterval(timer))
                   }}
                 </dd>
               </div>
+              <template v-if="row.member.assignment.transportYen">
+                <div>
+                  <dt>報酬</dt>
+                  <dd>{{ formatYen(row.member.assignment.payYen ?? 0) }}</dd>
+                </div>
+                <div>
+                  <dt>交通費</dt>
+                  <dd>{{ formatYen(row.member.assignment.transportYen) }}</dd>
+                </div>
+              </template>
               <div class="review__pay">
                 <dt>支払う額</dt>
-                <dd>{{ formatYen(row.member.assignment.payYen ?? 0) }}</dd>
+                <dd>
+                  {{ formatYen(totalPayYen(row.member.assignment)) }}
+                </dd>
               </div>
             </dl>
             <p class="review__auto">
@@ -325,8 +337,13 @@ onBeforeUnmount(() => clearInterval(timer))
 
             <div v-if="askingPartialId === row.member.assignment.id" class="confirm">
               <p class="confirm__text">
-                支払う額が <strong>{{ formatYen(partialAmount(row)) }}</strong>
-                （働いた時間のぶん）に変わります。よろしいですか。
+                支払う額が
+                <strong>{{
+                  formatYen(partialAmount(row) + (row.member.assignment.transportYen ?? 0))
+                }}</strong>
+                （働いた時間のぶんの報酬{{
+                  row.member.assignment.transportYen ? ' ＋ 交通費' : ''
+                }}）に変わります。よろしいですか。
               </p>
               <div class="review__actions">
                 <button
@@ -378,6 +395,7 @@ onBeforeUnmount(() => clearInterval(timer))
               {{ m.companyName }}・{{ m.siteName }} ／ 応募 {{ m.appliedCount }} 名（募集
               {{ m.capacity }} 名）
             </p>
+            <p class="mission__site">お気に入りに入れている方 {{ m.favoriteCount }} 名</p>
             <p v-if="m.crew.length === 0" class="mission__none">まだ応募はありません</p>
             <ul v-else class="crew">
               <li v-for="member in m.crew" :key="member.assignment.id" class="crew__row">
@@ -387,7 +405,10 @@ onBeforeUnmount(() => clearInterval(timer))
                 <span class="status" :class="`status--${member.assignment.status}`">
                   {{ STATUS_LABEL[member.assignment.status] }}
                   <template v-if="member.assignment.status === 'approved'">
-                    {{ formatYen(member.assignment.payYen ?? 0) }}
+                    {{ formatYen(totalPayYen(member.assignment)) }}
+                    <template v-if="member.assignment.transportYen">
+                      （交通費 {{ formatYen(member.assignment.transportYen) }} を含む）
+                    </template>
                   </template>
                 </span>
               </li>
@@ -681,6 +702,7 @@ onBeforeUnmount(() => clearInterval(timer))
 
 .review__pay dd {
   font-size: 1.5em;
+  color: var(--accent);
 }
 
 .review__auto {

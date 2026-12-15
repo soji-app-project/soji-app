@@ -8,6 +8,7 @@ import {
   formatDuration,
   formatUntil,
   formatYen,
+  transportLabel,
 } from './format'
 
 const MINUTE = 60_000
@@ -124,5 +125,21 @@ describe('tokyoInputToEpoch / epochToTokyoInput', () => {
 
     expect(epochToTokyoInput(midnight)).toEqual({ date: '2026-12-16', time: '00:00' })
     expect(tokyoInputToEpoch('2026-12-16', '00:00')).toBe(midnight)
+  })
+})
+
+describe('transportLabel', () => {
+  it('正常系: 一律の場合、「一律」と額を返すこと', () => {
+    expect(transportLabel({ transportKind: 'flat', transportYen: 500 })).toBe('一律 ¥500')
+  })
+
+  it('正常系: 実費の場合、上限の額を添えて返すこと', () => {
+    expect(transportLabel({ transportKind: 'capped', transportYen: 1000 })).toBe(
+      '実費（上限 ¥1,000）',
+    )
+  })
+
+  it('境界値: 交通費を出さない場合、null を返すこと', () => {
+    expect(transportLabel({ transportKind: 'none', transportYen: 0 })).toBeNull()
   })
 })

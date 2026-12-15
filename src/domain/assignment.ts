@@ -1,4 +1,4 @@
-import { isOpenForApplication, type Mission } from './mission'
+import { isOpenForApplication, transportPayYen, type Mission } from './mission'
 import { meetsRank } from './rank'
 import { err, ok, type Result } from './result'
 import type { Worker } from './worker'
@@ -27,6 +27,8 @@ export interface Assignment {
   outcome: WorkOutcome | null
   // 支払う額（退勤のときに決まる。企業が未達と判断すれば変わる）
   payYen: number | null
+  // 支払う交通費（退勤のときに決まる。途中で終えても現場に来たぶんは変わらない）
+  transportYen: number | null
   cancelledAt: number | null
   cancelKind: CancelKind | null
 }
@@ -84,6 +86,7 @@ export function createAssignment(input: {
     approvedAt: null,
     outcome: null,
     payYen: null,
+    transportYen: null,
     cancelledAt: null,
     cancelKind: null,
   }
@@ -162,6 +165,8 @@ export function checkOut(
   mission: Mission,
   outcome: WorkOutcome,
   now: number,
+  // 実費の交通費として申告する額（一律・なしの案件では使わない）
+  transportClaimYen = 0,
 ): Result<Assignment, CheckOutError> {
   if (assignment.status !== 'working' || assignment.checkedInAt === null)
     return err('INVALID_STATUS')
@@ -171,6 +176,7 @@ export function checkOut(
     checkedOutAt: now,
     outcome,
     payYen: payYenFor(outcome, mission, assignment.checkedInAt, now),
+    transportYen: transportPayYen(mission, transportClaimYen),
   })
 }
 
@@ -228,6 +234,8 @@ export interface WorkRecord {
   pendingCount: number
   // 確定した報酬の合計（承認待ちの分は含めない）
   confirmedRewardYen: number
+  // 確定した交通費の合計（報酬とは別に数える）
+  confirmedTransportYen: number
   // 直前の取り消しの回数
   lateCancelCount: number
   // 無断欠勤の回数
@@ -241,7 +249,13 @@ export function summarizeWorkRecord(assignments: Assignment[]): WorkRecord {
     completedCount: by('completed').length + by('approved').length,
     pendingCount: by('completed').length,
     confirmedRewardYen: by('approved').reduce((sum, a) => sum + (a.payYen ?? 0), 0),
+    confirmedTransportYen: by('approved').reduce((sum, a) => sum + (a.transportYen ?? 0), 0),
     lateCancelCount: by('cancelled').filter((a) => a.cancelKind === 'late').length,
     noShowCount: by('no_show').length,
   }
+}
+
+// 支払う額の合計（報酬 + 交通費）
+export function totalPayYen(assignment: Pick<Assignment, 'payYen' | 'transportYen'>): number {
+  return (assignment.payYen ?? 0) + (assignment.transportYen ?? 0)
 }

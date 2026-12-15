@@ -7,6 +7,7 @@ import type {
   AssignmentRepository,
   CompanyRepository,
   CompanySessionRepository,
+  FavoriteRepository,
   MissionRepository,
   VenueRepository,
   WorkerRepository,
@@ -118,7 +119,7 @@ export class InMemoryVenueRepository implements VenueRepository {
   }
 
   async add(venue: Venue): Promise<void> {
-    this.items.set(venue.id, venue)
+    if (!this.items.has(venue.id)) this.items.set(venue.id, venue)
   }
 
   async findById(id: string): Promise<Venue | null> {
@@ -241,5 +242,35 @@ export class SequentialIds implements IdGenerator {
   next(): string {
     this.n += 1
     return `${this.prefix}-${this.n}`
+  }
+}
+
+export class InMemoryFavoriteRepository implements FavoriteRepository {
+  // 「ワーカー ID と案件 ID」の組
+  readonly items = new Set<string>()
+
+  async add(workerId: string, missionId: string): Promise<void> {
+    this.items.add(`${workerId}\n${missionId}`)
+  }
+
+  async remove(workerId: string, missionId: string): Promise<void> {
+    this.items.delete(`${workerId}\n${missionId}`)
+  }
+
+  async listMissionIds(workerId: string): Promise<string[]> {
+    return [...this.items].flatMap((key) => {
+      const [worker, mission] = key.split('\n')
+      return worker === workerId && mission ? [mission] : []
+    })
+  }
+
+  async countByMissions(missionIds: string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>()
+    for (const key of this.items) {
+      const mission = key.split('\n')[1]
+      if (mission && missionIds.includes(mission))
+        counts.set(mission, (counts.get(mission) ?? 0) + 1)
+    }
+    return counts
   }
 }

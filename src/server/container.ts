@@ -1,11 +1,14 @@
 import { CancelAssignment } from '@/application/usecase/cancel-assignment'
 import {
   AuthenticateCompany,
+  EnterDemoCompany,
   LoginCompany,
   LogoutCompany,
   RegisterCompany,
 } from '@/application/usecase/company-account'
 import { CloseMission, CreateMission, UpdateMission } from '@/application/usecase/manage-missions'
+import { ListFavorites, SetFavorite } from '@/application/usecase/favorite-missions'
+import { D1FavoriteRepository } from '@/gateway/favorite-repository'
 import { CreateVenue, ListVenues } from '@/application/usecase/manage-venues'
 import { ReviewAssignment } from '@/application/usecase/review-assignment'
 import { ApplyToMission } from '@/application/usecase/apply-to-mission'
@@ -37,6 +40,7 @@ export function createContainer(env: Env) {
   const companies = new D1CompanyRepository(db)
   const sessions = new D1CompanySessionRepository(db)
   const venues = new D1VenueRepository(db)
+  const favorites = new D1FavoriteRepository(db)
   const hasher = pbkdf2Hasher
   const tokens = randomSessionTokens
   const clock = systemClock
@@ -45,7 +49,10 @@ export function createContainer(env: Env) {
   return {
     getWorkerProfile: new GetWorkerProfile(listMyAssignments),
     ensureWorker: new EnsureWorker(workers, clock, ids),
-    searchMissions: new SearchMissions(missions, assignments, clock),
+    searchMissions: new SearchMissions(missions, assignments, favorites, clock),
+    setFavorite: new SetFavorite(missions, favorites, clock),
+    listFavorites: new ListFavorites(favorites),
+    enterDemoCompany: new EnterDemoCompany(companies, sessions, venues, tokens, clock),
     getMissionDetail: new GetMissionDetail(missions, assignments, workers, clock),
     applyToMission: new ApplyToMission(missions, assignments, workers, clock, ids),
     listMyAssignments,
@@ -53,11 +60,17 @@ export function createContainer(env: Env) {
     checkOut: new CheckOut(missions, assignments, clock),
     cancelAssignment: new CancelAssignment(missions, assignments, clock),
     reviewAssignment: new ReviewAssignment(missions, assignments, clock),
-    listSiteMissions: new ListSiteMissions(missions, assignments, workers, clock),
+    listSiteMissions: new ListSiteMissions(missions, assignments, workers, favorites, clock),
     replenishDemoMissions: new ReplenishDemoMissions(missions, clock, ids),
     registerCompany: new RegisterCompany(companies, sessions, hasher, tokens, clock, ids),
     loginCompany: new LoginCompany(companies, sessions, hasher, tokens, clock),
-    authenticateCompany: new AuthenticateCompany(companies, sessions, tokens, clock),
+    authenticateCompany: new AuthenticateCompany(
+      companies,
+      sessions,
+      tokens,
+      clock,
+      env.DEMO_MODE === 'true',
+    ),
     logoutCompany: new LogoutCompany(sessions, tokens),
     createVenue: new CreateVenue(venues, clock, ids),
     listVenues: new ListVenues(venues),

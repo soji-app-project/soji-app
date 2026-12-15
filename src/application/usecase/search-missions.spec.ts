@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { buildAssignment, buildMission, HOUR, NOW } from '@/testing/fixtures'
 import {
   FixedClock,
   InMemoryAssignmentRepository,
+  InMemoryFavoriteRepository,
   InMemoryMissionRepository,
 } from '@/testing/in-memory'
 import { SearchMissions } from './search-missions'
@@ -15,12 +16,18 @@ describe('SearchMissions', () => {
     buildMission({ id: 'ended', startsAt: NOW - 5 * HOUR, endsAt: NOW - HOUR }),
   ])
   const assignments = new InMemoryAssignmentRepository([buildAssignment({ missionId: 'soon' })])
-  const usecase = new SearchMissions(missions, assignments, new FixedClock(NOW))
+  // お気に入りはテストごとに作り直す（順番に左右されないように）
+  let favorites = new InMemoryFavoriteRepository()
+  let usecase = new SearchMissions(missions, assignments, favorites, new FixedClock(NOW))
+  beforeEach(() => {
+    favorites = new InMemoryFavoriteRepository()
+    usecase = new SearchMissions(missions, assignments, favorites, new FixedClock(NOW))
+  })
 
   it('正常系: 条件なしの場合、開始前の案件だけを開始の早い順に応募数つきで返すこと', async () => {
     const found = await usecase.execute({})
 
-    expect(found.map((f) => [f.mission.id, f.appliedCount])).toEqual([
+    expect(found.missions.map((f) => [f.mission.id, f.appliedCount])).toEqual([
       ['soon', 1],
       ['later', 0],
     ])
@@ -28,10 +35,35 @@ describe('SearchMissions', () => {
 
   it('正常系: エリアを指定した場合、そのエリアの案件だけを返すこと', async () => {
     const found = await usecase.execute({ area: '渋谷' })
-    expect(found.map((f) => f.mission.id)).toEqual(['later'])
+    expect(found.missions.map((f) => f.mission.id)).toEqual(['later'])
   })
 
   it('境界値: 条件に合う案件が無い場合、空の配列を返すこと', async () => {
-    expect(await usecase.execute({ area: '札幌' })).toEqual([])
+    expect((await usecase.execute({ area: '札幌' })).missions).toEqual([])
+  })
+
+  it('正常系: お気に入りに入れた案件がある場合、その ID を favoriteIds で返すこと', async () => {
+    await favorites.add('worker-1', 'later')
+
+    const found = await usecase.execute({}, { workerId: 'worker-1', onlyFavorites: false })
+
+    expect(found.missions).toHaveLength(2)
+    expect(found.favoriteIds).toEqual(['later'])
+  })
+
+  it('正常系: お気に入りだけに絞る場合、お気に入りに入れた案件だけを返すこと', async () => {
+    await favorites.add('worker-1', 'later')
+
+    const found = await usecase.execute({}, { workerId: 'worker-1', onlyFavorites: true })
+
+    expect(found.missions.map((f) => f.mission.id)).toEqual(['later'])
+  })
+
+  it('境界値: ほかのワーカーのお気に入りは、自分のお気に入りに数えないこと', async () => {
+    await favorites.add('worker-2', 'soon')
+
+    const found = await usecase.execute({}, { workerId: 'worker-9', onlyFavorites: true })
+
+    expect(found.missions).toEqual([])
   })
 })

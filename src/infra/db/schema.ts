@@ -1,4 +1,12 @@
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
 
 export const workers = sqliteTable('workers', {
   id: text('id').primaryKey(),
@@ -30,6 +38,8 @@ export const missions = sqliteTable(
     companyId: text('company_id'),
     closedAt: integer('closed_at'),
     revision: integer('revision').notNull().default(0),
+    transportKind: text('transport_kind').notNull().default('none'),
+    transportYen: integer('transport_yen').notNull().default(0),
   },
   (t) => [
     index('missions_ends_at_idx').on(t.endsAt),
@@ -101,6 +111,7 @@ export const assignments = sqliteTable(
     approvedAt: integer('approved_at'),
     outcome: text('outcome'),
     payYen: integer('pay_yen'),
+    transportYen: integer('transport_yen'),
     cancelledAt: integer('cancelled_at'),
     cancelKind: text('cancel_kind'),
   },
@@ -108,5 +119,22 @@ export const assignments = sqliteTable(
     // 同じ案件への二重応募を DB でも防ぐ
     uniqueIndex('assignments_worker_mission_uq').on(t.workerId, t.missionId),
     index('assignments_mission_idx').on(t.missionId),
+  ],
+)
+
+export const missionFavorites = sqliteTable(
+  'mission_favorites',
+  {
+    workerId: text('worker_id')
+      .notNull()
+      .references(() => workers.id),
+    missionId: text('mission_id')
+      .notNull()
+      .references(() => missions.id),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workerId, t.missionId] }),
+    index('mission_favorites_mission_idx').on(t.missionId),
   ],
 )

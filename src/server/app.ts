@@ -5,6 +5,7 @@ import {
   applyBodySchema,
   companyLoginBodySchema,
   companyRegisterBodySchema,
+  favoriteBodySchema,
   missionCreateBodySchema,
   missionDraftBodySchema,
   venueBodySchema,
@@ -78,6 +79,8 @@ const STATUS_BY_ERROR: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500
   DURATION_OUT_OF_RANGE: 400,
   REWARD_BELOW_MINIMUM: 400,
   CAPACITY_OUT_OF_RANGE: 400,
+  TRANSPORT_OUT_OF_RANGE: 400,
+  DEMO_LIMIT: 409,
   CHANGED: 409,
   INTERNAL: 500,
 }
@@ -136,8 +139,9 @@ export function createApp() {
     ),
     async (c) => {
       const q = c.req.valid('query')
-      const found = await c.get('container').searchMissions.execute({
+      const filter = {
         area: q.area,
+        keyword: q.keyword,
         minRewardYen: q.minRewardYen,
         maxWalkMinutes: q.maxWalkMinutes,
         workerRank: q.onlyApplicable === 'true' ? c.get('worker').rank : undefined,
@@ -146,9 +150,15 @@ export function createApp() {
           q.near && q.radiusKm !== undefined
             ? { center: toPoint(numbers(q.near)), radiusKm: q.radiusKm }
             : undefined,
+      }
+      const found = await c.get('container').searchMissions.execute(filter, {
+        workerId: c.get('worker').id,
+        onlyFavorites: q.onlyFavorites === 'true',
       })
-      const missions: MissionDto[] = found.map((f) => toMissionDto(f.mission, f.appliedCount))
-      return c.json({ missions })
+      const missions: MissionDto[] = found.missions.map((f) =>
+        toMissionDto(f.mission, f.appliedCount),
+      )
+      return c.json({ missions, favoriteIds: found.favoriteIds })
     },
   )
 
@@ -159,11 +169,13 @@ export function createApp() {
     })
     if (!result.ok) return fail(result.error)
     const { mission, appliedCount, myAssignment, blockedBy } = result.value
+    const favorites = await c.get('container').listFavorites.execute(c.get('worker').id)
     const body: MissionDetailDto = {
       mission: toMissionDto(mission, appliedCount),
       myAssignment: myAssignment ? toAssignmentDto(myAssignment) : null,
       blockedBy,
       workerRank: c.get('worker').rank,
+      favorite: favorites.includes(mission.id),
     }
     return c.json(body)
   })
@@ -181,6 +193,22 @@ export function createApp() {
       return c.json({ assignment: toAssignmentDto(result.value) }, 201)
     },
   )
+
+  // 気になる案件に印を付ける・外す
+  app.put(
+    '/missions/:id/favorite',
+    zValidator('json', favoriteBodySchema, (r) => (r.success ? undefined : fail('BAD_REQUEST'))),
+    async (c) => {
+      const result = await c.get('container').setFavorite.execute({
+        workerId: c.get('worker').id,
+        missionId: c.req.param('id'),
+        favorite: c.req.valid('json').favorite,
+      })
+      if (!result.ok) return fail(result.error)
+      return c.json({ favorite: result.value })
+    },
+  )
+
   app.get('/assignments', async (c) => {
     const mine = await c.get('container').listMyAssignments.execute(c.get('worker').id)
     const assignments: AssignmentWithMissionDto[] = mine.map(
@@ -215,6 +243,7 @@ export function createApp() {
         workerId: c.get('worker').id,
         assignmentId: c.req.param('id'),
         outcome: c.req.valid('json').outcome,
+        transportClaimYen: c.req.valid('json').transportClaimYen,
       })
       if (!result.ok) return fail(result.error)
       return c.json({ assignment: toAssignmentDto(result.value) })
@@ -310,6 +339,14 @@ export function createApp() {
     return signIn(c, result.value, 200)
   })
 
+  // 見本の企業: お試しの公開のあいだ（DEMO_MODE）だけ、登録なしで管理画面に入れる
+  const demoAvailable = (c: Context<AppEnv>): boolean => c.env.DEMO_MODE === 'true'
+  app.get('/company/demo', (c) => c.json({ available: demoAvailable(c) }))
+  app.post('/company/demo', async (c) => {
+    if (!demoAvailable(c)) return fail('NOT_FOUND')
+    return signIn(c, await c.get('container').enterDemoCompany.execute(), 200)
+  })
+
   app.post('/company/logout', async (c) => {
     await c.get('container').logoutCompany.execute(getCookie(c, COMPANY_COOKIE))
     deleteCookie(c, COMPANY_COOKIE, { path: '/' })
@@ -343,10 +380,11 @@ export function createApp() {
   })
 
   app.post('/company/venues', zValidator('json', venueBodySchema, badRequest), async (c) => {
-    const venue = await c
+    const result = await c
       .get('container')
       .createVenue.execute(c.get('company').id, c.req.valid('json'))
-    return c.json({ venue: toVenueDto(venue) }, 201)
+    if (!result.ok) return fail(result.error)
+    return c.json({ venue: toVenueDto(result.value) }, 201)
   })
 
   app.get('/company/missions', async (c) => {

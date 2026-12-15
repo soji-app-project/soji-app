@@ -17,6 +17,7 @@ import {
   partialPayYen,
   settle,
   summarizeWorkRecord,
+  totalPayYen,
 } from './assignment'
 
 describe('judgeApplication', () => {
@@ -105,6 +106,7 @@ describe('createAssignment', () => {
       approvedAt: null,
       outcome: null,
       payYen: null,
+      transportYen: null,
       cancelledAt: null,
       cancelKind: null,
     })
@@ -274,6 +276,7 @@ describe('checkOut', () => {
         checkedOutAt: NOW + 60 * MINUTE,
         outcome: 'done',
         payYen: 6000,
+        transportYen: 0,
       },
     })
   })
@@ -281,6 +284,20 @@ describe('checkOut', () => {
   it('正常系: 途中で終えて退勤した場合、働いた時間のぶんの額になること', () => {
     const result = checkOut(working, mission, 'partial', NOW + 60 * MINUTE)
     expect(result.ok && result.value).toMatchObject({ outcome: 'partial', payYen: 2000 })
+  })
+
+  it('正常系: 交通費が一律の案件で退勤した場合、途中で終えても交通費は決まった額になること', () => {
+    const flat = { ...mission, transportKind: 'flat' as const, transportYen: 500 }
+    const result = checkOut(working, flat, 'partial', NOW + 60 * MINUTE)
+    expect(result.ok && result.value).toMatchObject({ payYen: 2000, transportYen: 500 })
+  })
+
+  it('正常系: 交通費が実費の案件で退勤した場合、申告した額を上限まで付けること', () => {
+    const capped = { ...mission, transportKind: 'capped' as const, transportYen: 1000 }
+    const within = checkOut(working, capped, 'done', NOW + HOUR, 640)
+    const over = checkOut(working, capped, 'done', NOW + HOUR, 1800)
+    expect(within.ok && within.value.transportYen).toBe(640)
+    expect(over.ok && over.value.transportYen).toBe(1000)
   })
 
   it('異常系: 到着していない記録を渡した場合、INVALID_STATUS を返すこと', () => {
@@ -403,8 +420,8 @@ describe('summarizeWorkRecord', () => {
       buildAssignment({ status: 'applied' }),
       buildAssignment({ status: 'working' }),
       buildAssignment({ status: 'completed', payYen: 4000 }),
-      buildAssignment({ status: 'approved', payYen: 8000 }),
-      buildAssignment({ status: 'approved', payYen: 500 }),
+      buildAssignment({ status: 'approved', payYen: 8000, transportYen: 500 }),
+      buildAssignment({ status: 'approved', payYen: 500, transportYen: 300 }),
       buildAssignment({ status: 'cancelled', cancelKind: 'free' }),
       buildAssignment({ status: 'cancelled', cancelKind: 'late' }),
       buildAssignment({ status: 'no_show' }),
@@ -413,6 +430,7 @@ describe('summarizeWorkRecord', () => {
       completedCount: 3,
       pendingCount: 1,
       confirmedRewardYen: 8500,
+      confirmedTransportYen: 800,
       lateCancelCount: 1,
       noShowCount: 1,
     })
@@ -423,8 +441,41 @@ describe('summarizeWorkRecord', () => {
       completedCount: 0,
       pendingCount: 0,
       confirmedRewardYen: 0,
+      confirmedTransportYen: 0,
       lateCancelCount: 0,
       noShowCount: 0,
     })
+  })
+})
+
+describe('交通費は確定のしかたで変わらない', () => {
+  const mission = buildMission({ rewardYen: 6000, startsAt: NOW, endsAt: NOW + 3 * HOUR })
+  const completed = buildAssignment({
+    status: 'completed',
+    checkedInAt: NOW,
+    checkedOutAt: NOW + HOUR,
+    outcome: 'done',
+    payYen: 6000,
+    transportYen: 500,
+  })
+
+  it('正常系: 企業が「作業が終わっていない」とした場合、報酬だけが変わり交通費は残ること', () => {
+    const result = approveAsPartial(completed, mission, NOW + HOUR + MINUTE)
+    expect(result.ok && result.value).toMatchObject({ payYen: 2000, transportYen: 500 })
+  })
+
+  it('正常系: 15 分たって自動で確定した場合、交通費はそのまま残ること', () => {
+    const settled = settle(completed, mission, NOW + HOUR + AUTO_APPROVE_AFTER_MS)
+    expect(settled).toMatchObject({ status: 'approved', payYen: 6000, transportYen: 500 })
+  })
+})
+
+describe('totalPayYen', () => {
+  it('正常系: 報酬と交通費を足した額を返すこと', () => {
+    expect(totalPayYen({ payYen: 6000, transportYen: 500 })).toBe(6500)
+  })
+
+  it('境界値: まだ決まっていない額は 0 として数えること', () => {
+    expect(totalPayYen({ payYen: null, transportYen: null })).toBe(0)
   })
 })

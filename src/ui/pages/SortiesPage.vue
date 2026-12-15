@@ -2,7 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { AssignmentWithMissionDto, WorkOutcomeDto } from '@/contract/api'
-import { partialPayYen } from '@/domain/assignment'
+import { partialPayYen, totalPayYen } from '@/domain/assignment'
+import { transportPayYen } from '@/domain/mission'
 import { api, ApiError } from '../api/client'
 import ChoiceSheet from '../components/ChoiceSheet.vue'
 import HudPanel from '../components/HudPanel.vue'
@@ -23,6 +24,7 @@ import {
   formatDay,
   formatTimeRange,
   formatYen,
+  transportLabel,
 } from '../lib/format'
 import { messageFor } from '../lib/messages'
 
@@ -68,6 +70,7 @@ function closeScanner(): void {
 
 function openLeaving(id: string): void {
   sheetError.value = null
+  transportClaim.value = ''
   leavingId.value = id
 }
 
@@ -111,7 +114,23 @@ async function submit(target: typeof leavingId, action: (id: string) => Promise<
   busyId.value = null
 }
 
-const checkOut = (outcome: WorkOutcomeDto) => submit(leavingId, (id) => api.checkOut(id, outcome))
+// 実費の交通費として申告する額（交通費が「実費・上限あり」の案件だけで入力する）
+const transportClaim = ref('')
+const claimsTransport = computed(() => leaving.value?.mission.transportKind === 'capped')
+const transportClaimYen = computed(() => {
+  const yen = Math.floor(Number(transportClaim.value))
+  return Number.isFinite(yen) && yen > 0 ? yen : 0
+})
+// 申告した額のうち、実際に支払われる額（上限まで）
+const transportPaid = computed(() =>
+  leaving.value ? transportPayYen(leaving.value.mission, transportClaimYen.value) : 0,
+)
+
+const checkOut = (outcome: WorkOutcomeDto) =>
+  submit(leavingId, (id) =>
+    // 送る額は、上限までに丸めた額（桁を打ち間違えても退勤できるように）
+    api.checkOut(id, outcome, claimsTransport.value ? transportPaid.value : undefined),
+  )
 const cancel = () => submit(cancellingId, (id) => api.cancel(id))
 
 // 自動確定の時刻を過ぎた承認待ちがあるあいだは、15 秒おきに読み直して確定の表示に変える
@@ -254,6 +273,10 @@ onMounted(async () => {
               {{ item.assignment.outcome === 'partial' ? '途中終了' : '完了' }}の申告:
               {{ formatYen(item.assignment.payYen ?? 0) }}
             </p>
+            <p v-if="item.assignment.transportYen" class="sortie__countdown">
+              ＋ 交通費 {{ formatYen(item.assignment.transportYen) }}（受け取る額
+              {{ formatYen(totalPayYen(item.assignment)) }}）
+            </p>
             <p v-if="item.assignment.outcome === 'partial'" class="sortie__countdown">
               開始から終了までのあいだに働いた時間のぶんの額です
             </p>
@@ -266,6 +289,10 @@ onMounted(async () => {
             <p>報酬が確定しました</p>
             <p class="sortie__reward">
               <PayReveal :id="item.assignment.id" :value="item.assignment.payYen ?? 0" />
+            </p>
+            <p v-if="item.assignment.transportYen" class="sortie__countdown">
+              ＋ 交通費 {{ formatYen(item.assignment.transportYen) }}（受け取る額
+              {{ formatYen(totalPayYen(item.assignment)) }}）
             </p>
             <p v-if="item.assignment.outcome === 'partial'" class="sortie__countdown">
               途中終了のため、働いた時間のぶんの額です
@@ -289,6 +316,26 @@ onMounted(async () => {
   <ChoiceSheet v-if="leaving" title="作業はどこまで終わりましたか" @close="leavingId = null">
     <p class="sheet__lead">{{ leaving.mission.title }}</p>
     <p v-if="sheetError" class="sheet__error" role="alert">{{ sheetError }}</p>
+    <label v-if="claimsTransport" class="claim">
+      <span class="claim__label">かかった交通費（往復・円）</span>
+      <input
+        v-model="transportClaim"
+        class="claim__input num"
+        type="number"
+        inputmode="numeric"
+        min="0"
+        step="1"
+        placeholder="0"
+      />
+      <span class="claim__note">
+        {{ transportLabel(leaving.mission) }}。支払われる交通費:
+        <strong class="num">{{ formatYen(transportPaid) }}</strong>
+      </span>
+    </label>
+    <p v-else-if="leaving.mission.transportKind === 'flat'" class="sheet__note">
+      交通費
+      {{ formatYen(leaving.mission.transportYen) }} は、どちらを選んでも報酬とは別に支払われます。
+    </p>
     <PrimaryButton
       :busy="busyId !== null"
       :sub="`報酬 ${formatYen(leaving.mission.rewardYen)}`"
@@ -335,6 +382,33 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.claim {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.claim__label {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.claim__input {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  font: inherit;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.claim__note {
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
 .notice {
   margin-bottom: var(--space-3);
   padding: var(--space-3);

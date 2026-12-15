@@ -90,3 +90,30 @@ test('企業がアカウントを作り、店舗と案件を登録して、募�
   await page.goto('/company')
   await expect(page.getByRole('heading', { name: 'ログイン' })).toBeVisible()
 })
+
+// お試しの公開のあいだは、登録なしで見本の企業として入れる
+test('見本の企業として入り、交通費つきの案件を掲載できる', async ({ page }) => {
+  const title = `見本の清掃 ${Date.now()}`
+  await page.goto('/company')
+  await expect(page.getByRole('heading', { name: '登録せずに試す' })).toBeVisible()
+  await shot(page, '28-company-login-demo')
+  await page.getByRole('button', { name: '見本の企業で管理画面に入る' }).click()
+  await expect(page.getByText('見本の企業（お試し用） 様')).toBeVisible()
+
+  // 店舗が 1 つ用意されているので、すぐ案件を登録できる
+  await page.getByRole('link', { name: '案件を登録する' }).click()
+  await expect(page.getByRole('heading', { name: '案件の登録' })).toBeVisible()
+  await page.getByLabel('作業する場所').fill('5 階 客室')
+  await page.getByLabel('案件の名前').fill(title)
+  await page.getByLabel('作業の内容').fill('客室 6 室の清掃とリネンの交換まで。')
+  await page.getByLabel(/^報酬（1 人あたり/).fill('6000')
+  await page.getByLabel(/^交通費/).selectOption('capped')
+  await page.getByLabel(/^上限の額（円）/).fill('800')
+  await page.getByRole('button', { name: '入力した内容を確認する' }).scrollIntoViewIfNeeded()
+  await shot(page, '29-company-mission-transport')
+  await page.getByRole('button', { name: '入力した内容を確認する' }).click()
+  await expect(page.getByText('実費（上限 ¥800）')).toBeVisible()
+  await expect(page.getByText('交通費を含みます')).toBeVisible()
+  await page.getByRole('button', { name: 'この内容で掲載する' }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: title })).toBeVisible()
+})

@@ -25,6 +25,9 @@ const MESSAGES: Record<ErrorCode, string> = {
   DURATION_OUT_OF_RANGE: '作業時間は 30 分以上 6 時間以内にしてください',
   REWARD_BELOW_MINIMUM: '報酬が、時給に直したときの下限を下回っています',
   CAPACITY_OUT_OF_RANGE: '募集する人数は 1〜20 名にしてください',
+  TRANSPORT_OUT_OF_RANGE: '交通費は 1 円以上 5,000 円以内にしてください',
+  DEMO_LIMIT:
+    '見本の企業では、店舗の登録はできず、同時に掲載できる案件は 10 件までです。用意してある店舗をお使いください',
   CHANGED: '案件の内容が変更されました。内容を確かめてから、もう一度お試しください',
   INTERNAL: '通信に失敗しました。電波の良い場所でもう一度お試しください',
 }
