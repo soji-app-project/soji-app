@@ -9,7 +9,9 @@ import {
   missionResultSchema,
   threadSchema,
   photoResultSchema,
+  offerResultSchema,
   okSchema,
+  statementSchema,
   venueListSchema,
   venueResultSchema,
   errorSchema,
@@ -140,6 +142,15 @@ export const api = {
   updateMission: (id: string, draft: MissionDraftBody) =>
     request(missionResultSchema, `/company/missions/${seg(id)}`, send('PUT', draft)),
   closeMission: (id: string) => request(okSchema, `/company/missions/${seg(id)}/close`, post()),
+  setFavoriteWorker: (assignmentId: string, favorite: boolean) =>
+    request(
+      favoriteResultSchema,
+      `/company/assignments/${seg(assignmentId)}/favorite-worker`,
+      send('PUT', { favorite }),
+    ),
+  sendOffers: (missionId: string) =>
+    request(offerResultSchema, `/company/missions/${seg(missionId)}/offers`, post()),
+  statement: (month: string) => request(statementSchema, `/company/statement?month=${seg(month)}`),
   companyReview: (id: string, decision: 'approve' | 'partial', rating?: RatingDto | null) =>
     request(
       assignmentResultSchema,

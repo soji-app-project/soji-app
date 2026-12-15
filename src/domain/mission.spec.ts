@@ -4,6 +4,7 @@ import {
   isOpenForApplication,
   matchesFilter,
   matchesKeyword,
+  offeredFirst,
   overlapsInTime,
   transportPayYen,
 } from './mission'
@@ -151,5 +152,22 @@ describe('transportPayYen', () => {
 
   it('異常系: 実費の案件で負の申告の場合、0 円になること', () => {
     expect(transportPayYen({ transportKind: 'capped', transportYen: 1000 }, -1)).toBe(0)
+  })
+})
+
+describe('offeredFirst', () => {
+  const missions = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }]
+
+  it('正常系: オファーの届いた案件を先に並べ、それぞれの中の順番は変えないこと', () => {
+    expect(offeredFirst(missions, new Set(['d', 'b'])).map((m) => m.id)).toEqual([
+      'b',
+      'd',
+      'a',
+      'c',
+    ])
+  })
+
+  it('境界値: オファーが 1 件も無い場合、順番を変えないこと', () => {
+    expect(offeredFirst(missions, new Set())).toEqual(missions)
   })
 })

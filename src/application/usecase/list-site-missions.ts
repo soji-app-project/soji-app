@@ -3,7 +3,9 @@ import type { Mission } from '@/domain/mission'
 import type {
   AssignmentRepository,
   FavoriteRepository,
+  FavoriteWorkerRepository,
   MissionRepository,
+  OfferRepository,
   PhotoRepository,
   WorkerRepository,
 } from '@/domain/repositories'
@@ -16,8 +18,16 @@ export interface SiteMission {
   appliedCount: number
   // お気に入りに入れているワーカーの人数
   favoriteCount: number
+  // オファーを出した人数
+  offerCount: number
   // この案件に来る・来ている・来たワーカー（取り消した人は含めない）
-  crew: { assignment: Assignment; worker: Worker; photos: Photo[] }[]
+  crew: {
+    assignment: Assignment
+    worker: Worker
+    photos: Photo[]
+    // この企業がお気に入りに登録しているワーカーか
+    favoriteWorker: boolean
+  }[]
 }
 
 // 企業側: 掲載中の案件と、案件ごとのワーカーの状況
@@ -29,6 +39,8 @@ export class ListSiteMissions {
     private readonly workers: WorkerRepository,
     private readonly favorites: FavoriteRepository,
     private readonly photos: PhotoRepository,
+    private readonly favoriteWorkers: FavoriteWorkerRepository,
+    private readonly offers: OfferRepository,
     private readonly clock: Clock,
   ) {}
 
@@ -48,6 +60,10 @@ export class ListSiteMissions {
     const all = await this.assignments.findByMissions(missions.map((m) => m.id))
     const workers = await this.workers.findByIds([...new Set(all.map((a) => a.workerId))])
     const photos = await this.photos.listByAssignments(all.map((a) => a.id))
+    const favoriteWorkerIds = new Set(
+      companyId === null ? [] : await this.favoriteWorkers.listWorkerIds(companyId),
+    )
+    const offerCounts = await this.offers.countByMissions(missions.map((m) => m.id))
     const favoriteCounts = await this.favorites.countByMissions(missions.map((m) => m.id))
     const workerById = new Map(workers.map((w) => [w.id, w]))
     return missions.map((mission) => {
@@ -61,6 +77,7 @@ export class ListSiteMissions {
                   assignment: settle(a, mission, now),
                   worker,
                   photos: photos.filter((p) => p.assignmentId === a.id),
+                  favoriteWorker: favoriteWorkerIds.has(worker.id),
                 },
               ]
             : []
@@ -70,6 +87,7 @@ export class ListSiteMissions {
         mission,
         appliedCount: crew.length,
         favoriteCount: favoriteCounts.get(mission.id) ?? 0,
+        offerCount: offerCounts.get(mission.id) ?? 0,
         crew,
       }
     })

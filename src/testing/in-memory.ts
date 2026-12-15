@@ -9,8 +9,10 @@ import type {
   CompanyRepository,
   CompanySessionRepository,
   FavoriteRepository,
+  FavoriteWorkerRepository,
   MessageRepository,
   MissionRepository,
+  OfferRepository,
   PhotoRepository,
   VenueRepository,
   WorkerRepository,
@@ -39,6 +41,12 @@ export class InMemoryMissionRepository implements MissionRepository {
 
   async findByIds(ids: string[]): Promise<Mission[]> {
     return ids.flatMap((id) => this.items.get(id) ?? [])
+  }
+
+  async listByCompany(companyId: string): Promise<Mission[]> {
+    return [...this.items.values()]
+      .filter((m) => m.companyId === companyId)
+      .sort((a, b) => a.startsAt - b.startsAt)
   }
 
   async addMissing(missions: Mission[]): Promise<void> {
@@ -365,5 +373,68 @@ export class InMemoryMessageRepository implements MessageRepository {
       if (at !== undefined) times.set(id, at)
     }
     return times
+  }
+}
+
+export class InMemoryFavoriteWorkerRepository implements FavoriteWorkerRepository {
+  readonly items = new Set<string>()
+
+  async addIfRoom(
+    companyId: string,
+    workerId: string,
+    _createdAt: number,
+    maxCount: number,
+  ): Promise<boolean> {
+    const key = `${companyId}\n${workerId}`
+    if (this.items.has(key)) return true
+    if ((await this.listWorkerIds(companyId)).length >= maxCount) return false
+    this.items.add(key)
+    return true
+  }
+
+  async remove(companyId: string, workerId: string): Promise<void> {
+    this.items.delete(`${companyId}\n${workerId}`)
+  }
+
+  async listWorkerIds(companyId: string): Promise<string[]> {
+    return [...this.items].flatMap((key) => {
+      const [company, worker] = key.split('\n')
+      return company === companyId && worker ? [worker] : []
+    })
+  }
+}
+
+export class InMemoryOfferRepository implements OfferRepository {
+  readonly items = new Set<string>()
+
+  constructor(private readonly favoriteWorkers?: InMemoryFavoriteWorkerRepository) {}
+
+  // テストで、オファーが届いている状態を直接作る
+  give(missionId: string, workerId: string): void {
+    this.items.add(`${missionId}\n${workerId}`)
+  }
+
+  async addForFavorites(companyId: string, missionId: string): Promise<number> {
+    const before = this.items.size
+    for (const workerId of (await this.favoriteWorkers?.listWorkerIds(companyId)) ?? [])
+      this.give(missionId, workerId)
+    return this.items.size - before
+  }
+
+  async listMissionIds(workerId: string): Promise<string[]> {
+    return [...this.items].flatMap((key) => {
+      const [mission, worker] = key.split('\n')
+      return worker === workerId && mission ? [mission] : []
+    })
+  }
+
+  async countByMissions(missionIds: string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>()
+    for (const key of this.items) {
+      const mission = key.split('\n')[0]
+      if (mission && missionIds.includes(mission))
+        counts.set(mission, (counts.get(mission) ?? 0) + 1)
+    }
+    return counts
   }
 }

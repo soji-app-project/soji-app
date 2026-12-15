@@ -4,6 +4,7 @@ import {
   FixedClock,
   InMemoryAssignmentRepository,
   InMemoryFavoriteRepository,
+  InMemoryOfferRepository,
   InMemoryMissionRepository,
 } from '@/testing/in-memory'
 import { SearchMissions } from './search-missions'
@@ -17,11 +18,13 @@ describe('SearchMissions', () => {
   ])
   const assignments = new InMemoryAssignmentRepository([buildAssignment({ missionId: 'soon' })])
   // お気に入りはテストごとに作り直す（順番に左右されないように）
+  let offers = new InMemoryOfferRepository()
   let favorites = new InMemoryFavoriteRepository()
-  let usecase = new SearchMissions(missions, assignments, favorites, new FixedClock(NOW))
+  let usecase = new SearchMissions(missions, assignments, favorites, offers, new FixedClock(NOW))
   beforeEach(() => {
+    offers = new InMemoryOfferRepository()
     favorites = new InMemoryFavoriteRepository()
-    usecase = new SearchMissions(missions, assignments, favorites, new FixedClock(NOW))
+    usecase = new SearchMissions(missions, assignments, favorites, offers, new FixedClock(NOW))
   })
 
   it('正常系: 条件なしの場合、開始前の案件だけを開始の早い順に応募数つきで返すこと', async () => {
@@ -65,5 +68,18 @@ describe('SearchMissions', () => {
     const found = await usecase.execute({}, { workerId: 'worker-9', onlyFavorites: true })
 
     expect(found.missions).toEqual([])
+  })
+
+  it('正常系: 企業からオファーが届いている案件がある場合、その ID を offeredIds で返すこと', async () => {
+    offers.give('later', 'worker-1')
+
+    const mine = await usecase.execute({}, { workerId: 'worker-1', onlyFavorites: false })
+    const others = await usecase.execute({}, { workerId: 'worker-2', onlyFavorites: false })
+
+    expect(mine.offeredIds).toEqual(['later'])
+    expect(others.offeredIds).toEqual([])
+    // オファーの案件は、開始が遅くても先頭に出る
+    expect(mine.missions.map((f) => f.mission.id)).toEqual(['later', 'soon'])
+    expect(others.missions.map((f) => f.mission.id)).toEqual(['soon', 'later'])
   })
 })

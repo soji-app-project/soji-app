@@ -265,7 +265,7 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 
 .chat__hint {
-  font-size: 0.9em;
+  font-size: max(0.9em, 13px);
   color: var(--text-dim);
 }
 

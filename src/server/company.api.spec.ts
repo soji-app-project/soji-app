@@ -5,6 +5,7 @@ import {
   missionListSchema,
   missionResultSchema,
   siteMissionListSchema,
+  statementSchema,
   venueListSchema,
   venueResultSchema,
 } from '@/contract/api'
@@ -100,6 +101,8 @@ describe('企業向けの API', () => {
 
   beforeEach(async () => {
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM mission_offers'),
+      env.DB.prepare('DELETE FROM company_favorite_workers'),
       env.DB.prepare('DELETE FROM message_reads'),
       env.DB.prepare('DELETE FROM messages'),
       env.DB.prepare('DELETE FROM assignment_photos'),
@@ -571,5 +574,75 @@ describe('企業向けの API', () => {
     expect(bySite.status).toBe(404)
     expect(crossSite.status).toBe(401)
     expect(after.messages).toHaveLength(2)
+  })
+
+  it('正常系: 応募したワーカーをお気に入りに登録してオファーを出した場合、そのワーカーの検索にオファーの印が付くこと', async () => {
+    const { browser, venue, mission } = await setupCompany('owner@example.com')
+    const worker = createBrowser()
+    const applied = await worker(`/missions/${mission.id}/apply`, json('POST'))
+    const { assignment } = (await applied.json()) as { assignment: { id: string } }
+    const second = await browser(
+      '/company/missions',
+      json('POST', { venueId: venue.id, ...draft() }),
+    )
+    const { mission: next } = missionResultSchema.parse(await second.json())
+
+    const empty = await browser(`/company/missions/${next.id}/offers`, json('POST'))
+    const marked = await browser(
+      `/company/assignments/${assignment.id}/favorite-worker`,
+      json('PUT', { favorite: true }),
+    )
+    const sent = await browser(`/company/missions/${next.id}/offers`, json('POST'))
+    const mine = siteMissionListSchema.parse(await (await browser('/company/missions')).json())
+    const search = missionListSchema.parse(await (await worker('/missions')).json())
+    const stranger = missionListSchema.parse(await (await createBrowser()('/missions')).json())
+
+    expect(await empty.json()).toEqual({ error: 'NO_FAVORITE_WORKERS' })
+    expect(marked.status).toBe(200)
+    expect(await sent.json()).toEqual({ sent: 1 })
+    expect(mine.missions.find((m) => m.id === mission.id)?.crew[0]?.favoriteWorker).toBe(true)
+    expect(mine.missions.find((m) => m.id === next.id)?.offerCount).toBe(1)
+    expect(search.offeredIds).toEqual([next.id])
+    expect(stranger.offeredIds).toEqual([])
+  })
+
+  it('異常系: ほかの企業の応募をお気に入りに登録しようとした場合・ほかの企業の案件にオファーを出そうとした場合、404 になること', async () => {
+    const owner = await setupCompany('owner@example.com')
+    const other = await setupCompany('other@example.com')
+    const worker = createBrowser()
+    const applied = await worker(`/missions/${owner.mission.id}/apply`, json('POST'))
+    const { assignment } = (await applied.json()) as { assignment: { id: string } }
+
+    const mark = await other.browser(
+      `/company/assignments/${assignment.id}/favorite-worker`,
+      json('PUT', { favorite: true }),
+    )
+    const offer = await other.browser(`/company/missions/${owner.mission.id}/offers`, json('POST'))
+
+    expect(mark.status).toBe(404)
+    expect(offer.status).toBe(404)
+  })
+
+  it('正常系: 請求明細は月を指定して取れ、確定した支払いが無い月は 0 件であること', async () => {
+    const { browser } = await setupCompany('owner@example.com')
+
+    const now = new Date(Date.now() + 9 * 60 * 60_000)
+    const thisMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+    const ok = await browser(`/company/statement?month=${thisMonth}`)
+    const future = await browser('/company/statement?month=2099-01')
+    const bad = await browser('/company/statement?month=2026-13')
+    const malformed = await browser('/company/statement?month=december')
+    const anonymous = await createBrowser()('/company/statement?month=2026-12')
+
+    expect(statementSchema.parse(await ok.json())).toMatchObject({
+      year: now.getUTCFullYear(),
+      month: now.getUTCMonth() + 1,
+      lines: [],
+      total: { count: 0, totalYen: 0 },
+    })
+    expect(bad.status).toBe(400)
+    expect(future.status).toBe(400)
+    expect(malformed.status).toBe(400)
+    expect(anonymous.status).toBe(401)
   })
 })

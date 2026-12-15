@@ -6,9 +6,11 @@ import type {
   MissionDto,
   PhotoDto,
   SiteMissionDto,
+  StatementDto,
   VenueDto,
 } from '@/contract/api'
-import { autoApprovalDueAt, type Assignment } from '@/domain/assignment'
+import type { Statement } from '@/application/usecase/company-workers'
+import { autoApprovalDueAt, totalPayYen, type Assignment } from '@/domain/assignment'
 import type { Message } from '@/domain/chat'
 import { isDemoCompany, type Company } from '@/domain/company'
 import type { Mission } from '@/domain/mission'
@@ -51,11 +53,13 @@ export function toSiteMissionDto(site: SiteMission, unread: Map<string, number>)
     ...toMissionDto(site.mission, site.appliedCount),
     checkinCode: site.mission.checkinCode,
     favoriteCount: site.favoriteCount,
-    crew: site.crew.map(({ assignment, worker, photos }) => ({
+    offerCount: site.offerCount,
+    crew: site.crew.map(({ assignment, worker, photos, favoriteWorker }) => ({
       assignment: toAssignmentDto(assignment),
       workerName: worker.name,
       workerRank: worker.rank,
       photos: photos.map(toPhotoDto),
+      favoriteWorker,
       unreadCount: unread.get(assignment.id) ?? 0,
     })),
   }
@@ -74,6 +78,25 @@ export function toMessageDto(message: Message): MessageDto {
     body: message.body,
     photoId: message.photoId,
     createdAt: message.createdAt,
+  }
+}
+
+// 明細は、返す項目をここで選ぶ（ワーカーの ID などを外に出さない）
+export function toStatementDto(statement: Statement): StatementDto {
+  return {
+    ...statement.yearMonth,
+    lines: statement.lines.map((line) => ({
+      assignmentId: line.assignmentId,
+      approvedAt: line.approvedAt,
+      missionTitle: line.missionTitle,
+      venueName: line.venueName,
+      workerName: line.workerName,
+      partial: line.partial,
+      payYen: line.payYen,
+      transportYen: line.transportYen,
+      totalYen: totalPayYen(line),
+    })),
+    total: statement.total,
   }
 }
 

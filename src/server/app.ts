@@ -15,6 +15,7 @@ import {
   checkInBodySchema,
   checkOutBodySchema,
   reviewBodySchema,
+  statementQuerySchema,
   missionSearchQuerySchema,
   type AssignmentWithMissionDto,
   type ErrorCode,
@@ -39,6 +40,7 @@ import {
   toMissionDto,
   toPhotoDto,
   toSiteMissionDto,
+  toStatementDto,
   toVenueDto,
 } from './presenter'
 
@@ -102,6 +104,8 @@ const STATUS_BY_ERROR: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500
   MESSAGE_EMPTY: 400,
   MESSAGE_TOO_LONG: 400,
   THREAD_FULL: 409,
+  NO_FAVORITE_WORKERS: 409,
+  FAVORITE_WORKERS_FULL: 409,
   CHANGED: 409,
   INTERNAL: 500,
 }
@@ -232,7 +236,11 @@ export function createApp() {
       const missions: MissionDto[] = found.missions.map((f) =>
         toMissionDto(f.mission, f.appliedCount),
       )
-      return c.json({ missions, favoriteIds: found.favoriteIds })
+      return c.json({
+        missions,
+        favoriteIds: found.favoriteIds,
+        offeredIds: found.offeredIds,
+      })
     },
   )
 
@@ -494,6 +502,7 @@ export function createApp() {
     '/company/missions/*',
     '/company/assignments/*',
     '/company/photos/*',
+    '/company/statement',
   ]) {
     app.use(path, requireCompany)
   }
@@ -558,6 +567,45 @@ export function createApp() {
   )
   app.post('/company/assignments/:id/messages', (c) =>
     postMessage(c, { companyId: c.get('company').id }),
+  )
+
+  // 自社の案件に来たワーカーを、お気に入りに登録する・外す
+  app.put(
+    '/company/assignments/:id/favorite-worker',
+    zValidator('json', favoriteBodySchema, badRequest),
+    async (c) => {
+      const result = await c.get('container').setFavoriteWorker.execute({
+        companyId: c.get('company').id,
+        assignmentId: c.req.param('id'),
+        favorite: c.req.valid('json').favorite,
+      })
+      if (!result.ok) return fail(result.error)
+      return c.json({ favorite: result.value })
+    },
+  )
+
+  // お気に入りのワーカーの全員に、案件へのオファーを出す
+  app.post('/company/missions/:id/offers', async (c) => {
+    const result = await c.get('container').sendOffers.execute({
+      companyId: c.get('company').id,
+      missionId: c.req.param('id'),
+    })
+    if (!result.ok) return fail(result.error)
+    return c.json(result.value)
+  })
+
+  // 月ごとの請求明細（month は「2026-12」の形）
+  app.get(
+    '/company/statement',
+    zValidator('query', statementQuerySchema, badRequest),
+    async (c) => {
+      const [year = 0, month = 0] = c.req.valid('query').month.split('-').map(Number)
+      const result = await c
+        .get('container')
+        .getStatement.execute(c.get('company').id, { year, month })
+      if (!result.ok) return fail(result.error)
+      return c.json(toStatementDto(result.value))
+    },
   )
 
   app.get('/company/photos/:photoId', async (c) =>

@@ -6,6 +6,8 @@ import {
   InMemoryMissionRepository,
   InMemoryWorkerRepository,
   InMemoryFavoriteRepository,
+  InMemoryFavoriteWorkerRepository,
+  InMemoryOfferRepository,
   InMemoryPhotoRepository,
 } from '@/testing/in-memory'
 import { ListSiteMissions } from './list-site-missions'
@@ -23,6 +25,8 @@ function build(
     new InMemoryWorkerRepository([buildWorker()]),
     favorites,
     new InMemoryPhotoRepository(),
+    new InMemoryFavoriteWorkerRepository(),
+    new InMemoryOfferRepository(),
     new FixedClock(NOW),
   )
 }

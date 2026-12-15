@@ -56,6 +56,12 @@ export const router = createRouter({
       props: true,
       meta: { theme: 'site' },
     },
+    {
+      path: '/company/statement',
+      name: 'company-statement',
+      component: () => import('./pages/CompanyStatementPage.vue'),
+      meta: { theme: 'site' },
+    },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 })

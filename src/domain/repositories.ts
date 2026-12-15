@@ -11,6 +11,8 @@ export interface MissionRepository {
   listNotEnded(now: number): Promise<Mission[]>
   findById(id: string): Promise<Mission | null>
   findByIds(ids: string[]): Promise<Mission[]>
+  // その企業が掲載した案件のすべて（終わったものを含む）
+  listByCompany(companyId: string): Promise<Mission[]>
   // 同じ ID の案件がすでにあれば、その案件は入れずに残す
   addMissing(missions: Mission[]): Promise<void>
   // 枠を使っている応募が 1 件も無く、締め切られていないときだけ、入力できる項目と版を置き換える（置き換えたら true）
@@ -78,6 +80,29 @@ export interface PhotoRepository {
   findWithData(id: string): Promise<{ photo: Photo; data: Uint8Array } | null>
   // 保存している写真の合計の大きさ
   totalBytes(): Promise<number>
+}
+
+// 企業がお気に入りに登録したワーカー
+export interface FavoriteWorkerRepository {
+  // すでに maxCount 人いれば登録しない（登録した・すでに登録済みなら true）
+  addIfRoom(
+    companyId: string,
+    workerId: string,
+    createdAt: number,
+    maxCount: number,
+  ): Promise<boolean>
+  remove(companyId: string, workerId: string): Promise<void>
+  listWorkerIds(companyId: string): Promise<string[]>
+}
+
+// 企業がワーカーに出した、案件へのオファー
+export interface OfferRepository {
+  // その企業のお気に入りのワーカーの全員に出す。まだ出していない相手にだけ出し、新しく出した数を返す
+  // （お気に入りの読み出しと追加を分けずに行う）
+  addForFavorites(companyId: string, missionId: string, createdAt: number): Promise<number>
+  // そのワーカーに届いているオファーの案件
+  listMissionIds(workerId: string): Promise<string[]>
+  countByMissions(missionIds: string[]): Promise<Map<string, number>>
 }
 
 // ワーカーと企業のやり取り

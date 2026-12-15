@@ -155,6 +155,8 @@ export const missionListSchema = z.object({
   missions: z.array(missionSchema),
   // このうち、自分がお気に入りに入れている案件
   favoriteIds: z.array(z.string()),
+  // このうち、企業から自分にオファーが届いている案件
+  offeredIds: z.array(z.string()),
 })
 export const favoriteBodySchema = z.object({ favorite: z.boolean() })
 export const favoriteResultSchema = z.object({ favorite: z.boolean() })
@@ -228,6 +230,8 @@ export const crewMemberSchema = z.object({
   workerName: z.string(),
   workerRank: rankSchema,
   photos: z.array(photoSchema),
+  // この企業がお気に入りに登録しているワーカーか
+  favoriteWorker: z.boolean(),
   // ワーカーからの、まだ読んでいない連絡の数
   unreadCount: z.number(),
 })
@@ -237,10 +241,42 @@ export const siteMissionSchema = missionSchema.extend({
   checkinCode: z.string(),
   // お気に入りに入れているワーカーの人数
   favoriteCount: z.number(),
+  // オファーを出した人数
+  offerCount: z.number(),
   crew: z.array(crewMemberSchema),
 })
 export type SiteMissionDto = z.infer<typeof siteMissionSchema>
 export const siteMissionListSchema = z.object({ missions: z.array(siteMissionSchema) })
+
+export const offerResultSchema = z.object({ sent: z.number() })
+
+// 月ごとの請求明細
+export const statementQuerySchema = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) })
+export const statementSchema = z.object({
+  year: z.number(),
+  month: z.number(),
+  lines: z.array(
+    z.object({
+      assignmentId: z.string(),
+      approvedAt: z.number(),
+      missionTitle: z.string(),
+      venueName: z.string(),
+      workerName: z.string(),
+      partial: z.boolean(),
+      payYen: z.number(),
+      transportYen: z.number(),
+      // 報酬 + 交通費
+      totalYen: z.number(),
+    }),
+  ),
+  total: z.object({
+    count: z.number(),
+    payYen: z.number(),
+    transportYen: z.number(),
+    totalYen: z.number(),
+  }),
+})
+export type StatementDto = z.infer<typeof statementSchema>
 
 export const okSchema = z.object({ ok: z.literal(true) })
 
@@ -341,6 +377,8 @@ export const errorCodeSchema = z.enum([
   'MESSAGE_EMPTY',
   'MESSAGE_TOO_LONG',
   'THREAD_FULL',
+  'NO_FAVORITE_WORKERS',
+  'FAVORITE_WORKERS_FULL',
   'CHANGED',
   'INTERNAL',
 ])

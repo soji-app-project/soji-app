@@ -316,3 +316,9 @@ export function summarizeWorkRecord(assignments: Assignment[]): WorkRecord {
 export function totalPayYen(assignment: Pick<Assignment, 'payYen' | 'transportYen'>): number {
   return (assignment.payYen ?? 0) + (assignment.transportYen ?? 0)
 }
+
+// 支払いが確定した時刻（確定していなければ null）。退勤から 15 分たった承認待ちは、確定として扱う
+export function confirmedAt(assignment: Assignment, mission: Mission, now: number): number | null {
+  const settled = settle(assignment, mission, now)
+  return settled.status === 'approved' ? settled.approvedAt : null
+}

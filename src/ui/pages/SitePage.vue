@@ -76,6 +76,41 @@ const busyId = ref<string | null>(null)
 const askingPartialId = ref<string | null>(null)
 const reviewError = ref<{ id: string; message: string } | null>(null)
 
+// お気に入りのワーカーの登録と、オファー
+const offerNotice = ref<{ id: string; message: string } | null>(null)
+// 失敗の理由は、操作した行・案件のそばに出す
+const favoriteError = ref<{ id: string; message: string } | null>(null)
+async function toggleFavoriteWorker(member: CrewMemberDto): Promise<void> {
+  if (busyId.value) return
+  busyId.value = member.assignment.id
+  favoriteError.value = null
+  try {
+    await guarded(() => api.setFavoriteWorker(member.assignment.id, !member.favoriteWorker))
+  } catch (e) {
+    favoriteError.value = { id: member.assignment.id, message: messageFor(e) }
+  }
+  await list.run()
+  busyId.value = null
+}
+async function sendOffers(missionId: string): Promise<void> {
+  if (busyId.value) return
+  busyId.value = missionId
+  try {
+    const { sent } = await guarded(() => api.sendOffers(missionId))
+    offerNotice.value = {
+      id: missionId,
+      message:
+        sent > 0
+          ? `${sent} 名にオファーを出しました。`
+          : 'お気に入りの方の全員に、すでにオファーを出しています。',
+    }
+  } catch (e) {
+    offerNotice.value = { id: missionId, message: messageFor(e) }
+  }
+  await list.run()
+  busyId.value = null
+}
+
 // ワーカーとのやり取りを開いている応募（運営は合言葉をヘッダで送る）
 const chatOpenId = ref<string | null>(null)
 const chatKey = isCompany ? undefined : siteKey
@@ -222,6 +257,12 @@ onBeforeUnmount(() => clearInterval(timer))
           :to="{ name: 'company-venue-new' }"
         >
           店舗を登録する
+        </RouterLink>
+        <RouterLink
+          class="btn btn--plain cut-line cut-line--quiet top__action"
+          :to="{ name: 'company-statement' }"
+        >
+          請求明細を見る
         </RouterLink>
         <button
           type="button"
@@ -424,7 +465,9 @@ onBeforeUnmount(() => clearInterval(timer))
               {{ m.companyName }}・{{ m.siteName }} ／ 応募 {{ m.appliedCount }} 名（募集
               {{ m.capacity }} 名）
             </p>
-            <p class="mission__site">お気に入りに入れている方 {{ m.favoriteCount }} 名</p>
+            <p class="mission__site">
+              この案件をお気に入りに入れたワーカー {{ m.favoriteCount }} 名
+            </p>
             <p v-if="m.crew.length === 0" class="mission__none">まだ応募はありません</p>
             <ul v-else class="crew">
               <li v-for="member in m.crew" :key="member.assignment.id" class="crew__row">
@@ -439,6 +482,26 @@ onBeforeUnmount(() => clearInterval(timer))
                       （交通費 {{ formatYen(member.assignment.transportYen) }} を含む）
                     </template>
                   </template>
+                </span>
+                <button
+                  v-if="isCompany"
+                  type="button"
+                  class="crew__chat"
+                  :aria-pressed="member.favoriteWorker"
+                  :disabled="busyId !== null"
+                  @click="toggleFavoriteWorker(member)"
+                >
+                  {{ member.favoriteWorker ? 'お気に入りから外す' : 'お気に入りに登録する' }}
+                </button>
+                <span
+                  v-if="favoriteError && favoriteError.id === member.assignment.id"
+                  class="crew__unread"
+                  role="alert"
+                >
+                  {{ favoriteError.message }}
+                </span>
+                <span v-if="isCompany && member.favoriteWorker" class="crew__fav">
+                  お気に入りのワーカーです
                 </span>
                 <button
                   type="button"
@@ -499,7 +562,32 @@ onBeforeUnmount(() => clearInterval(timer))
                   </button>
                 </div>
               </div>
-              <div v-else-if="canEdit(m) || canClose(m)" class="review__actions">
+              <div v-if="canClose(m)" class="offer">
+                <p class="offer__text">
+                  オファーを出した方:
+                  {{ m.offerCount }}
+                  名。お気に入りに登録したワーカーの全員に、この案件を知らせます。枠の取り置きはしません。
+                </p>
+                <button
+                  type="button"
+                  class="btn btn--plain cut-line cut-line--quiet"
+                  :disabled="busyId !== null"
+                  @click="sendOffers(m.id)"
+                >
+                  お気に入りの方にオファーを出す
+                </button>
+                <p
+                  v-if="offerNotice && offerNotice.id === m.id"
+                  class="offer__result"
+                  role="status"
+                >
+                  {{ offerNotice.message }}
+                </p>
+              </div>
+              <div
+                v-if="askingCloseId !== m.id && (canEdit(m) || canClose(m))"
+                class="review__actions"
+              >
                 <RouterLink
                   v-if="canEdit(m)"
                   class="btn btn--plain cut-line cut-line--quiet"
@@ -565,6 +653,31 @@ onBeforeUnmount(() => clearInterval(timer))
 </template>
 
 <style scoped>
+.crew__fav {
+  font-size: 0.9em;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.offer {
+  margin-top: var(--space-3);
+}
+
+.offer .btn {
+  width: 100%;
+}
+
+.offer__text {
+  margin-bottom: var(--space-2);
+  font-size: 0.9em;
+  color: var(--text-dim);
+}
+
+.offer__result {
+  margin-top: var(--space-2);
+  font-weight: 700;
+}
+
 .crew__chat {
   min-height: 48px;
   padding: 0 var(--space-3);

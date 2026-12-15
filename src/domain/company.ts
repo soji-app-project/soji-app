@@ -62,3 +62,6 @@ export function isDemoCompany(companyId: string | null): boolean {
 export function canActAsCompany(companyId: string, demoEnabled: boolean): boolean {
   return demoEnabled || !isDemoCompany(companyId)
 }
+
+// 企業 1 社が登録できるお気に入りのワーカーの人数
+export const MAX_FAVORITE_WORKERS = 100

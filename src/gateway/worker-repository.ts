@@ -19,9 +19,16 @@ export class D1WorkerRepository implements WorkerRepository {
   }
 
   async findByIds(ids: string[]): Promise<Worker[]> {
-    if (ids.length === 0) return []
-    const rows = await this.db.select().from(workers).where(inArray(workers.id, ids))
-    return rows.map(toWorker)
+    // D1 は 1 文の変数の数に上限があるので、ID は分けて引く
+    const found: Worker[] = []
+    for (let i = 0; i < ids.length; i += 80) {
+      const rows = await this.db
+        .select()
+        .from(workers)
+        .where(inArray(workers.id, ids.slice(i, i + 80)))
+      found.push(...rows.map(toWorker))
+    }
+    return found
   }
 
   async save(worker: Worker): Promise<void> {

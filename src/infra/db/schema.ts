@@ -200,3 +200,36 @@ export const messageReads = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.assignmentId, t.side] })],
 )
+
+// 企業が「またお願いしたい」と登録したワーカー
+export const companyFavoriteWorkers = sqliteTable(
+  'company_favorite_workers',
+  {
+    companyId: text('company_id')
+      .notNull()
+      .references(() => companies.id),
+    workerId: text('worker_id')
+      .notNull()
+      .references(() => workers.id),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.workerId] })],
+)
+
+// 企業がワーカーに出した、案件へのオファー
+export const missionOffers = sqliteTable(
+  'mission_offers',
+  {
+    missionId: text('mission_id')
+      .notNull()
+      .references(() => missions.id),
+    workerId: text('worker_id')
+      .notNull()
+      .references(() => workers.id),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.missionId, t.workerId] }),
+    index('mission_offers_worker_idx').on(t.workerId),
+  ],
+)

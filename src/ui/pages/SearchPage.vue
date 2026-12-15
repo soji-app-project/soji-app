@@ -72,6 +72,7 @@ const search = useAsync(() => {
   })
 })
 
+const offeredIds = computed(() => new Set(search.data.value?.offeredIds ?? []))
 const missions = computed(() => search.data.value?.missions ?? [])
 // お気に入りの印は、押した結果をすぐ見せるため画面の側でも持つ
 const favoriteIds = ref(new Set<string>())
@@ -360,6 +361,7 @@ onMounted(() => {
         :worker-rank="me.data.value?.rank ?? null"
         :now="now"
         :here="filter.range in RADIUS_KM ? here : null"
+        :offered="offeredIds.has(mission.id)"
       />
     </li>
   </TransitionGroup>

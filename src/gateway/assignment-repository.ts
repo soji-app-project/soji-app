@@ -89,12 +89,16 @@ export class D1AssignmentRepository implements AssignmentRepository {
   }
 
   async findByMissions(missionIds: string[]): Promise<Assignment[]> {
-    if (missionIds.length === 0) return []
-    const rows = await this.db
-      .select()
-      .from(assignments)
-      .where(inArray(assignments.missionId, missionIds))
-    return rows.map(toAssignment)
+    // D1 は 1 文の変数の数に上限があるので、ID は分けて引く
+    const found: Assignment[] = []
+    for (let i = 0; i < missionIds.length; i += 80) {
+      const rows = await this.db
+        .select()
+        .from(assignments)
+        .where(inArray(assignments.missionId, missionIds.slice(i, i + 80)))
+      found.push(...rows.map(toAssignment))
+    }
+    return found
   }
 
   async countByMissions(missionIds: string[]): Promise<Map<string, number>> {

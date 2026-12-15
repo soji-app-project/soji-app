@@ -63,6 +63,15 @@ export class D1MissionRepository implements MissionRepository {
     return rows.map(toMission)
   }
 
+  async listByCompany(companyId: string): Promise<Mission[]> {
+    const rows = await this.db
+      .select()
+      .from(missions)
+      .where(eq(missions.companyId, companyId))
+      .orderBy(asc(missions.startsAt))
+    return rows.map(toMission)
+  }
+
   async addMissing(items: Mission[]): Promise<void> {
     // D1 は 1 文あたりの変数の数に上限があるので 1 件ずつ入れる
     for (const item of items) {

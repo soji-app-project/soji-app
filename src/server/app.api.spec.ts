@@ -43,6 +43,8 @@ describe('API', () => {
   beforeEach(async () => {
     // テストどうしで DB を共有するので、毎回からにしてから案件を入れる
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM mission_offers'),
+      env.DB.prepare('DELETE FROM company_favorite_workers'),
       env.DB.prepare('DELETE FROM message_reads'),
       env.DB.prepare('DELETE FROM messages'),
       env.DB.prepare('DELETE FROM assignment_photos'),

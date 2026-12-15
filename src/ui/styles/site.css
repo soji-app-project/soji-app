@@ -210,7 +210,9 @@
 }
 
 /* 読み込み中・空のときの文も、企業側では本文と同じ大きさで左にそろえる */
-.theme-site .state {
+/* 部品の側の決まり（中央そろえ・小さい字）に勝つよう、指定を重ねる */
+.theme-site .state.state {
+  padding-left: 0;
   align-items: flex-start;
   font-size: 1em;
   text-align: left;

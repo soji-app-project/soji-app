@@ -13,6 +13,8 @@ const props = defineProps<{
   now: number
   // 現在地（分かっているときだけ距離を出す）
   here?: GeoPoint | null
+  // 企業から自分にオファーが届いている案件か
+  offered?: boolean
 }>()
 
 const locked = computed(
@@ -43,6 +45,7 @@ const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
     <div class="card__top">
       <RankBadge :rank="mission.requiredRank" />
     </div>
+    <p v-if="offered" class="card__offer">あなたへのオファー</p>
     <h2 class="card__title">{{ mission.title }}</h2>
     <p class="card__company">{{ mission.companyName }}・{{ mission.siteName }}</p>
 
@@ -122,6 +125,17 @@ const showPips = computed(() => !locked.value && props.mission.capacity <= 8)
 }
 
 .card__until {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.card__offer {
+  display: inline-block;
+  margin-top: var(--space-2);
+  padding: 2px var(--space-2);
+  /* 押せるものに見えないよう、塗らずに枠と太字で示す */
+  border: 2px solid var(--accent);
   font-size: 13px;
   font-weight: 700;
   color: var(--accent);

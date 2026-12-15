@@ -41,6 +41,10 @@ const MESSAGES: Record<ErrorCode, string> = {
   PHOTO_STORAGE_FULL: 'いまは写真を受け付けられません。時間をおいてもう一度お試しください',
   CHAT_CLOSED: 'この案件は確定または取り消し済みのため、連絡を送れません',
   MESSAGE_EMPTY: '連絡の内容を入力してください',
+  NO_FAVORITE_WORKERS:
+    'お気に入りに登録したワーカーがいません。作業した方の行の「お気に入りに登録する」から登録できます',
+  FAVORITE_WORKERS_FULL:
+    'お気に入りのワーカーは 100 名までです。どなたかを外してから登録してください',
   THREAD_FULL: 'この案件の連絡は 200 件に達したため、これ以上送れません',
   MESSAGE_TOO_LONG: '連絡は 500 文字までにしてください',
   CHANGED: '案件の内容が変更されました。内容を確かめてから、もう一度お試しください',

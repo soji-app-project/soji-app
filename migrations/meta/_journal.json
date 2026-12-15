@@ -57,6 +57,13 @@
       "when": 1797375124710,
       "tag": "0007_far_maelstrom",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797376219981,
+      "tag": "0008_nosy_firelord",
+      "breakpoints": true
     }
   ]
 }

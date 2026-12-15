@@ -1,6 +1,7 @@
 import {
   isOpenForApplication,
   matchesFilter,
+  offeredFirst,
   type Mission,
   type MissionFilter,
 } from '@/domain/mission'
@@ -8,6 +9,7 @@ import type {
   AssignmentRepository,
   FavoriteRepository,
   MissionRepository,
+  OfferRepository,
 } from '@/domain/repositories'
 import type { Clock } from '../ports'
 
@@ -20,6 +22,8 @@ export interface MissionSearchResult {
   missions: MissionWithVacancy[]
   // 見つかった案件のうち、このワーカーがお気に入りに入れているもの
   favoriteIds: string[]
+  // 見つかった案件のうち、このワーカーに企業からオファーが届いているもの
+  offeredIds: string[]
 }
 
 export class SearchMissions {
@@ -27,6 +31,7 @@ export class SearchMissions {
     private readonly missions: MissionRepository,
     private readonly assignments: AssignmentRepository,
     private readonly favorites: FavoriteRepository,
+    private readonly offers: OfferRepository,
     private readonly clock: Clock,
   ) {}
 
@@ -43,10 +48,15 @@ export class SearchMissions {
         matchesFilter(m, filter) &&
         (!viewer?.onlyFavorites || favorites.has(m.id)),
     )
+    const offered = new Set(viewer ? await this.offers.listMissionIds(viewer.workerId) : [])
     const counts = await this.assignments.countByMissions(open.map((m) => m.id))
     return {
-      missions: open.map((mission) => ({ mission, appliedCount: counts.get(mission.id) ?? 0 })),
+      missions: offeredFirst(open, offered).map((mission) => ({
+        mission,
+        appliedCount: counts.get(mission.id) ?? 0,
+      })),
       favoriteIds: open.filter((m) => favorites.has(m.id)).map((m) => m.id),
+      offeredIds: open.filter((m) => offered.has(m.id)).map((m) => m.id),
     }
   }
 }

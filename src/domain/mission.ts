@@ -227,3 +227,14 @@ export function judgeMissionClose(
   if (mission.closedAt !== null) return 'CLOSED'
   return null
 }
+
+// 企業からオファーが届いている案件を先に並べる（それぞれの中の順番は変えない）
+export function offeredFirst<T extends { id: string }>(
+  missions: T[],
+  offeredIds: Set<string>,
+): T[] {
+  return [
+    ...missions.filter((m) => offeredIds.has(m.id)),
+    ...missions.filter((m) => !offeredIds.has(m.id)),
+  ]
+}

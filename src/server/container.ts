@@ -11,6 +11,8 @@ import { ListFavorites, SetFavorite } from '@/application/usecase/favorite-missi
 import { AddPhoto, GetPhoto } from '@/application/usecase/site-report'
 import { CountUnread, PostMessage, ReadThread } from '@/application/usecase/chat'
 import { D1MessageRepository } from '@/gateway/message-repository'
+import { GetStatement, SendOffers, SetFavoriteWorker } from '@/application/usecase/company-workers'
+import { D1FavoriteWorkerRepository, D1OfferRepository } from '@/gateway/offer-repository'
 import { D1FavoriteRepository } from '@/gateway/favorite-repository'
 import { D1PhotoRepository } from '@/gateway/photo-repository'
 import { CreateVenue, ListVenues } from '@/application/usecase/manage-venues'
@@ -47,6 +49,8 @@ export function createContainer(env: Env) {
   const favorites = new D1FavoriteRepository(db)
   const photos = new D1PhotoRepository(db)
   const messages = new D1MessageRepository(db)
+  const favoriteWorkers = new D1FavoriteWorkerRepository(db)
+  const offers = new D1OfferRepository(db)
   const hasher = pbkdf2Hasher
   const tokens = randomSessionTokens
   const clock = systemClock
@@ -55,7 +59,7 @@ export function createContainer(env: Env) {
   return {
     getWorkerProfile: new GetWorkerProfile(listMyAssignments),
     ensureWorker: new EnsureWorker(workers, clock, ids),
-    searchMissions: new SearchMissions(missions, assignments, favorites, clock),
+    searchMissions: new SearchMissions(missions, assignments, favorites, offers, clock),
     setFavorite: new SetFavorite(missions, favorites, clock),
     listFavorites: new ListFavorites(favorites),
     enterDemoCompany: new EnterDemoCompany(companies, sessions, venues, tokens, clock),
@@ -77,8 +81,13 @@ export function createContainer(env: Env) {
       workers,
       favorites,
       photos,
+      favoriteWorkers,
+      offers,
       clock,
     ),
+    setFavoriteWorker: new SetFavoriteWorker(missions, assignments, favoriteWorkers, clock),
+    sendOffers: new SendOffers(missions, favoriteWorkers, offers, clock),
+    getStatement: new GetStatement(missions, assignments, workers, clock),
     replenishDemoMissions: new ReplenishDemoMissions(missions, clock, ids),
     registerCompany: new RegisterCompany(companies, sessions, hasher, tokens, clock, ids),
     loginCompany: new LoginCompany(companies, sessions, hasher, tokens, clock),

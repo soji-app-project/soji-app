@@ -125,3 +125,81 @@ test('見本の企業として入り、交通費つきの案件を掲載でき�
   await page.getByRole('button', { name: 'この内容で掲載する' }).click()
   await expect(page.getByRole('listitem').filter({ hasText: title })).toBeVisible()
 })
+
+// お気に入りのワーカーへのオファーと、月ごとの請求明細
+test('作業したワーカーをお気に入りに登録してオファーを出し、請求明細を見られる', async ({
+  page,
+  browser,
+}) => {
+  const title = `オファーの清掃 ${Date.now()}`
+  await page.goto('/company')
+  await page.getByRole('button', { name: '見本の企業で管理画面に入る' }).click()
+  await expect(page.getByText('見本の企業（お試し用） 様')).toBeVisible()
+  await page.getByRole('link', { name: '案件を登録する' }).click()
+  await page.getByLabel('作業する場所').fill('5 階 客室')
+  await page.getByLabel('案件の名前').fill(title)
+  await page.getByLabel('作業の内容').fill('客室 6 室の清掃。')
+  await page.getByLabel(/^報酬（1 人あたり/).fill('6000')
+  await page.getByRole('button', { name: '入力した内容を確認する' }).click()
+  await page.getByRole('button', { name: 'この内容で掲載する' }).click()
+  const card = page.getByRole('listitem').filter({ hasText: title })
+  await expect(card).toBeVisible()
+
+  // お気に入りのワーカーがいないうちは、理由を出す
+  await card.getByRole('button', { name: 'お気に入りの方にオファーを出す' }).click()
+  await expect(card.getByText(/お気に入りに登録したワーカーがいません/)).toBeVisible()
+
+  // 別の端末のワーカーが応募する
+  const workerContext = await browser.newContext()
+  const worker = await workerContext.newPage()
+  await worker.goto('/')
+  await worker.getByLabel('駅名・エリア・住所で探す').fill(title)
+  await worker.getByRole('link', { name: new RegExp(title) }).click()
+  await worker.getByRole('button', { name: /出撃する/ }).click()
+  await expect(worker.getByText('出撃登録が完了しました')).toBeVisible()
+
+  // 応募した方をお気に入りに登録する
+  await page.reload()
+  await card.getByRole('button', { name: 'お気に入りに登録する' }).click()
+  await expect(card.getByText('お気に入りのワーカーです')).toBeVisible()
+
+  // 次の案件を掲載して、オファーを出す
+  const next = `${title} 2 回目`
+  await page.getByRole('link', { name: '案件を登録する' }).click()
+  await page.getByLabel('作業する場所').fill('6 階 客室')
+  await page.getByLabel('案件の名前').fill(next)
+  await page.getByLabel('作業の内容').fill('客室 6 室の清掃。')
+  await page.getByLabel('作業する日（日本時間）').fill(dayAfterTomorrow())
+  await page.getByLabel(/^報酬（1 人あたり/).fill('6000')
+  await page.getByRole('button', { name: '入力した内容を確認する' }).click()
+  await page.getByRole('button', { name: 'この内容で掲載する' }).click()
+  const nextCard = page.getByRole('listitem').filter({ hasText: next })
+  await nextCard.getByRole('button', { name: 'お気に入りの方にオファーを出す' }).click()
+  await expect(nextCard.getByText('1 名にオファーを出しました。')).toBeVisible()
+  await nextCard.scrollIntoViewIfNeeded()
+  await shot(page, '60-company-offer')
+
+  // ワーカーの検索では、オファーの案件が先頭に印つきで出る
+  await worker.goto('/')
+  const first = worker.getByRole('listitem').filter({ hasText: '残り' }).first()
+  await expect(first).toContainText('あなたへのオファー')
+  await expect(first).toContainText(next)
+  await shot(worker, '61-search-offer')
+  await workerContext.close()
+
+  // 請求明細: 今月の明細が開き、前の月へ移れる
+  await page.getByRole('link', { name: '請求明細を見る' }).click()
+  await expect(page.getByRole('heading', { name: '請求明細' })).toBeVisible()
+  await expect(page.getByText('今月です')).toBeVisible()
+  await expect(page.getByText('支払う額の合計')).toBeVisible()
+  await shot(page, '62-company-statement')
+  await page.getByRole('button', { name: '前の月を見る' }).click()
+  await expect(page.getByRole('button', { name: '次の月を見る' })).toBeVisible()
+})
+
+// 日本時間であさっての日付（YYYY-MM-DD）
+function dayAfterTomorrow(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(
+    Date.now() + 2 * 24 * 60 * 60_000,
+  )
+}
