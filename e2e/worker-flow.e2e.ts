@@ -4,9 +4,10 @@ import { shot } from './shots'
 
 const SOON_TITLE = '客室清掃 12 室（ベッドメイク込み）'
 
-// 現場に掲示されるコードは企業側の API から取る
+// 現場に掲示されるコードは企業側の API から取る（見本の案件の持ち主は見本の企業）
 async function checkinCodeOf(page: Page, title: string): Promise<string> {
-  const response = await page.request.get('/api/site/missions')
+  expect((await page.request.post('/api/company/demo')).status()).toBe(200)
+  const response = await page.request.get('/api/company/missions')
   const site = siteMissionListSchema.parse(await response.json())
   const code = site.missions.find((m) => m.title === title)?.checkinCode
   expect(code).toBeTruthy()

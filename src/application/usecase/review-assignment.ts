@@ -23,7 +23,7 @@ export class ReviewAssignment {
   async execute(input: {
     assignmentId: string
     decision: 'approve' | 'partial'
-    // 操作している企業（見本の案件を扱う運営の画面からは null）
+    // 操作している企業（どの企業のものでもない案件を扱う運営の画面からは null）
     companyId: string | null
     // 承認のときに付ける評価（付けなくてもよい）
     rating?: Rating | null

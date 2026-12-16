@@ -21,6 +21,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   INVALID_CREDENTIALS: 'メールアドレスまたはパスワードが正しくありません',
   LOCKED: '続けて間違えたため、ログインを一時的に止めています。15 分ほど待ってからお試しください',
   HAS_APPLICANTS: 'すでに応募した方がいるため、内容を変更できません',
+  SEEDED_MISSION: '自動で用意される見本の案件は、変更も締め切りもできません',
   START_TOO_SOON: '開始時刻は、いまから 1 時間以上あとにしてください',
   DURATION_OUT_OF_RANGE: '作業時間は 30 分以上 6 時間以内にしてください',
   REWARD_BELOW_MINIMUM: '報酬が、時給に直したときの下限を下回っています',

@@ -71,6 +71,13 @@
       "when": 1797377138801,
       "tag": "0009_shallow_sprite",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797417824137,
+      "tag": "0010_adopt_demo_missions",
+      "breakpoints": true
     }
   ]
 }

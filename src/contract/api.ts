@@ -366,6 +366,7 @@ export const errorCodeSchema = z.enum([
   'INVALID_CREDENTIALS',
   'LOCKED',
   'HAS_APPLICANTS',
+  'SEEDED_MISSION',
   'START_TOO_SOON',
   'DURATION_OUT_OF_RANGE',
   'REWARD_BELOW_MINIMUM',

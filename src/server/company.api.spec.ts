@@ -441,6 +441,51 @@ describe('企業向けの API', () => {
     expect(venueListSchema.parse(await venues.json()).venues).toHaveLength(1)
   })
 
+  it('正常系: お試しの公開のあいだ、補充された見本の案件が、見本の企業の管理画面に到着確認コードつきで並ぶこと', async () => {
+    const app = createApp()
+    const demoEnv = { ...env, DEMO_MODE: 'true' }
+    const call = (path: string, init?: RequestInit) =>
+      app.fetch(new Request(`https://soji.test/api${path}`, init), demoEnv)
+    const entered = await call('/company/demo', json('POST'))
+    const cookie = (entered.headers.getSetCookie()[0] ?? '').split(';')[0] ?? ''
+
+    const mine = siteMissionListSchema.parse(
+      await (await call('/company/missions', { headers: { cookie } })).json(),
+    )
+    const workerText = await (await call('/missions')).text()
+
+    expect(mine.missions.length).toBeGreaterThan(1)
+    expect(mine.missions.every((m) => m.id.startsWith('demo-'))).toBe(true)
+    expect(mine.missions.every((m) => m.checkinCode.length > 0)).toBe(true)
+    // ワーカー向けの一覧には同じ案件が出るが、到着確認コードは出ない
+    const forWorker = missionListSchema.parse(JSON.parse(workerText)).missions
+    expect(forWorker.map((m) => m.id).sort()).toEqual(mine.missions.map((m) => m.id).sort())
+    expect(workerText).not.toContain('checkinCode')
+    for (const m of mine.missions) expect(workerText).not.toContain(m.checkinCode)
+  })
+
+  it('異常系: 補充された見本の案件は、見本の企業に入った人でも締め切れないこと', async () => {
+    const app = createApp()
+    const demoEnv = { ...env, DEMO_MODE: 'true' }
+    const call = (path: string, init?: RequestInit) =>
+      app.fetch(new Request(`https://soji.test/api${path}`, init), demoEnv)
+    const entered = await call('/company/demo', json('POST'))
+    const cookie = (entered.headers.getSetCookie()[0] ?? '').split(';')[0] ?? ''
+    const mine = siteMissionListSchema.parse(
+      await (await call('/company/missions', { headers: { cookie } })).json(),
+    )
+    const target = mine.missions[0]
+    if (!target) throw new Error('見本の案件が補充されていない')
+
+    const closed = await call(`/company/missions/${target.id}/close`, {
+      ...json('POST'),
+      headers: { ...json('POST').headers, cookie },
+    })
+
+    expect(closed.status).toBe(409)
+    expect(await closed.json()).toEqual({ error: 'SEEDED_MISSION' })
+  })
+
   it('異常系: お試しの公開でない場合、見本の企業として入れないこと', async () => {
     const browser = createBrowser()
 

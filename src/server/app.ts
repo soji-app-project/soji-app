@@ -90,6 +90,7 @@ const STATUS_BY_ERROR: Record<ErrorCode, 400 | 401 | 403 | 404 | 409 | 429 | 500
   INVALID_CREDENTIALS: 401,
   LOCKED: 429,
   HAS_APPLICANTS: 409,
+  SEEDED_MISSION: 409,
   START_TOO_SOON: 400,
   DURATION_OUT_OF_RANGE: 400,
   REWARD_BELOW_MINIMUM: 400,
@@ -188,7 +189,14 @@ export function createApp() {
   app.use('*', async (c, next) => {
     const container = createContainer(c.env)
     c.set('container', container)
-    if (c.env.DEMO_MODE === 'true') await container.replenishDemoMissions.execute()
+    if (c.env.DEMO_MODE === 'true') {
+      // 見本の案件を補充できなくても、本来の処理は続ける
+      try {
+        await container.replenishDemoMissions.execute()
+      } catch (cause) {
+        console.error('見本の案件を補充できなかった', cause)
+      }
+    }
     await next()
   })
 

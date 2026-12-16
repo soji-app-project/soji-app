@@ -108,7 +108,7 @@ export function createContainer(env: Env) {
     updateWorkerStanding: new UpdateWorkerStanding(workers),
     arbitrate: new Arbitrate(assignments, messages),
     exportEstimates: new ExportEstimates(missions, assignments, clock),
-    replenishDemoMissions: new ReplenishDemoMissions(missions, clock, ids),
+    replenishDemoMissions: new ReplenishDemoMissions(missions, companies, venues, clock, ids),
     registerCompany: new RegisterCompany(companies, sessions, hasher, tokens, clock, ids),
     loginCompany: new LoginCompany(companies, sessions, hasher, tokens, clock),
     authenticateCompany: new AuthenticateCompany(

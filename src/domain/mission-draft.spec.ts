@@ -153,6 +153,10 @@ describe('judgeMissionChange', () => {
     expect(judgeMissionChange({ ...mission, closedAt: NOW - 1 }, 0, NOW)).toBe('CLOSED')
     expect(judgeMissionChange(mission, 0, mission.startsAt)).toBe('ENDED')
   })
+
+  it('異常系: 自動で補充した見本の案件は、応募が無くても SEEDED_MISSION になること', () => {
+    expect(judgeMissionChange({ ...mission, id: 'demo-123-0' }, 0, NOW)).toBe('SEEDED_MISSION')
+  })
 })
 
 describe('judgeMissionClose', () => {
@@ -165,6 +169,10 @@ describe('judgeMissionClose', () => {
   it('異常系: すでに締め切った案件は CLOSED、開始時刻を過ぎた案件は ENDED になること', () => {
     expect(judgeMissionClose({ ...mission, closedAt: NOW - 1 }, NOW)).toBe('CLOSED')
     expect(judgeMissionClose(mission, mission.startsAt)).toBe('ENDED')
+  })
+
+  it('異常系: 自動で補充した見本の案件は、開始前でも SEEDED_MISSION になること', () => {
+    expect(judgeMissionClose({ ...mission, id: 'demo-123-0' }, NOW)).toBe('SEEDED_MISSION')
   })
 })
 

@@ -1,6 +1,7 @@
 import { DEMO_MAX_OPEN_MISSIONS, isDemoCompany } from '@/domain/company'
 import { normalizeItems } from '@/domain/report'
 import {
+  isSeededMissionId,
   judgeMissionChange,
   judgeMissionClose,
   judgeMissionDraft,
@@ -47,10 +48,10 @@ export class CreateMission {
     const draft = tidy(input.draft)
     const problem = judgeMissionDraft(draft, now)
     if (problem) return err(problem)
-    // 見本の企業はだれでも入れるので、同時に掲載できる数を限る
+    // 見本の企業はだれでも入れるので、同時に掲載できる数を限る（自動で補充した案件は数えない）
     if (isDemoCompany(input.companyId)) {
       const open = (await this.missions.listNotEnded(now)).filter(
-        (m) => m.companyId === input.companyId,
+        (m) => m.companyId === input.companyId && !isSeededMissionId(m.id),
       )
       if (open.length >= DEMO_MAX_OPEN_MISSIONS) return err('DEMO_LIMIT')
     }
@@ -113,7 +114,7 @@ export class CloseMission {
   async execute(input: {
     companyId: string
     missionId: string
-  }): Promise<Result<Mission, 'NOT_FOUND' | 'ENDED' | 'CLOSED'>> {
+  }): Promise<Result<Mission, 'NOT_FOUND' | 'SEEDED_MISSION' | 'ENDED' | 'CLOSED'>> {
     const now = this.clock.now()
     const mission = await this.missions.findById(input.missionId)
     if (!mission || mission.companyId !== input.companyId) return err('NOT_FOUND')

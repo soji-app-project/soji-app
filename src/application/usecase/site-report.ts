@@ -72,7 +72,7 @@ export class AddPhoto {
 }
 
 // 写真を見られるのは、撮った本人と、その案件を掲載した企業だけ
-// （viewer.companyId に null を渡すと、運営として見本の案件の写真だけを見られる）
+// （viewer.companyId に null を渡すと、運営として、どの企業のものでもない案件の写真だけを見られる）
 export type PhotoViewer = { workerId: string } | { companyId: string | null }
 
 export class GetPhoto {

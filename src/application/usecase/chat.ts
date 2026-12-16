@@ -22,7 +22,7 @@ import { err, ok, type Result } from '@/domain/result'
 import type { Clock, IdGenerator } from '../ports'
 
 // やり取りに加われるのは、応募した本人と、その案件を掲載した企業だけ
-// （companyId に null を渡すと、運営として見本の案件のやり取りだけを扱える）
+// （companyId に null を渡すと、運営として、どの企業のものでもない案件のやり取りだけを扱える）
 export type ChatParty = { workerId: string } | { companyId: string | null }
 
 const sideOf = (party: ChatParty): ChatSide => ('workerId' in party ? 'worker' : 'company')

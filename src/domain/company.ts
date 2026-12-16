@@ -52,6 +52,7 @@ export function isSessionValid(session: CompanySession, now: number): boolean {
 // お試し用の、みんなで共有する見本の企業
 export const DEMO_COMPANY_ID = 'demo-company'
 // 見本の企業が同時に掲載できる（まだ終わっていない）案件の数
+// （自動で補充する見本の案件は数えない。入った人が登録したぶんだけを数える）
 export const DEMO_MAX_OPEN_MISSIONS = 10
 
 export function isDemoCompany(companyId: string | null): boolean {

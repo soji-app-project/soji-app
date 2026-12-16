@@ -111,6 +111,47 @@ export class LoginCompany {
   }
 }
 
+// 見本の企業と、その店舗を 1 つ用意する（すでにあれば何もしない）
+export async function ensureDemoCompany(
+  companies: CompanyRepository,
+  venues: VenueRepository,
+  now: number,
+): Promise<Company> {
+  let company = await companies.findById(DEMO_COMPANY_ID)
+  if (!company) {
+    company = {
+      id: DEMO_COMPANY_ID,
+      name: '見本の企業（お試し用）',
+      // 届かないアドレスと空のハッシュにして、パスワードではログインできないようにする
+      email: 'demo@soji.invalid',
+      passwordHash: '',
+      passwordSalt: '',
+      failedLogins: 0,
+      lockedUntil: null,
+      createdAt: now,
+    }
+    // 同時に来た別の入場が先に作っていれば、そちらを使う
+    if (!(await companies.add(company)) && !(await companies.findById(DEMO_COMPANY_ID)))
+      throw new Error('demo company could not be created: its email is taken by another company')
+  }
+  // すぐ案件を登録できるよう、店舗を 1 つ置いておく
+  if ((await venues.listByCompany(DEMO_COMPANY_ID)).length === 0) {
+    await venues.add({
+      id: 'demo-venue',
+      companyId: DEMO_COMPANY_ID,
+      name: '見本ホテル 東京駅前',
+      address: '東京都千代田区丸の内 1-9-1 見本ビル 5 階',
+      area: '丸の内',
+      nearestStation: '東京',
+      walkMinutes: 3,
+      lat: 35.6812,
+      lng: 139.7671,
+      createdAt: now,
+    })
+  }
+  return company
+}
+
 // お試し用: だれでも入れる見本の企業としてログインした状態にする（登録コードもパスワードも要らない）
 // 見本の企業はみんなで共有するので、登録した内容はほかの人からも見える
 export class EnterDemoCompany {
@@ -124,38 +165,7 @@ export class EnterDemoCompany {
 
   async execute(): Promise<SignedIn> {
     const now = this.clock.now()
-    let company = await this.companies.findById(DEMO_COMPANY_ID)
-    if (!company) {
-      company = {
-        id: DEMO_COMPANY_ID,
-        name: '見本の企業（お試し用）',
-        // 届かないアドレスと空のハッシュにして、パスワードではログインできないようにする
-        email: 'demo@soji.invalid',
-        passwordHash: '',
-        passwordSalt: '',
-        failedLogins: 0,
-        lockedUntil: null,
-        createdAt: now,
-      }
-      // 同時に来た別の入場が先に作っていれば、そちらを使う
-      if (!(await this.companies.add(company)) && !(await this.companies.findById(DEMO_COMPANY_ID)))
-        throw new Error('demo company could not be created: its email is taken by another company')
-    }
-    // すぐ案件を登録できるよう、店舗を 1 つ置いておく
-    if ((await this.venues.listByCompany(DEMO_COMPANY_ID)).length === 0) {
-      await this.venues.add({
-        id: 'demo-venue',
-        companyId: DEMO_COMPANY_ID,
-        name: '見本ホテル 東京駅前',
-        address: '東京都千代田区丸の内 1-9-1 見本ビル 5 階',
-        area: '丸の内',
-        nearestStation: '東京',
-        walkMinutes: 3,
-        lat: 35.6812,
-        lng: 139.7671,
-        createdAt: now,
-      })
-    }
+    const company = await ensureDemoCompany(this.companies, this.venues, now)
     return openSession(this.sessions, this.tokens, company, now)
   }
 }

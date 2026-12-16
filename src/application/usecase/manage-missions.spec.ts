@@ -43,12 +43,16 @@ const draft: MissionDraft = {
 
 describe('CreateMission（見本の企業）', () => {
   const demoVenue: Venue = { ...venue, id: 'demo-venue', companyId: DEMO_COMPANY_ID }
-  const setup = (existing: number) => {
-    const missions = new InMemoryMissionRepository(
-      Array.from({ length: existing }, (_, i) =>
+  const setup = (existing: number, seeded = 0) => {
+    const missions = new InMemoryMissionRepository([
+      ...Array.from({ length: existing }, (_, i) =>
+        buildMission({ id: `own-${i}`, companyId: DEMO_COMPANY_ID }),
+      ),
+      // 自動で補充した見本の案件
+      ...Array.from({ length: seeded }, (_, i) =>
         buildMission({ id: `demo-${i}`, companyId: DEMO_COMPANY_ID }),
       ),
-    )
+    ])
     return new CreateMission(
       missions,
       new InMemoryVenueRepository([demoVenue]),
@@ -60,6 +64,12 @@ describe('CreateMission（見本の企業）', () => {
 
   it('境界値: 掲載中の案件が上限より 1 件少ない場合、掲載できること', async () => {
     expect((await setup(DEMO_MAX_OPEN_MISSIONS - 1).execute(input)).ok).toBe(true)
+  })
+
+  it('正常系: 自動で補充した見本の案件は、上限に数えないこと', async () => {
+    const usecase = setup(DEMO_MAX_OPEN_MISSIONS - 1, DEMO_MAX_OPEN_MISSIONS)
+
+    expect((await usecase.execute(input)).ok).toBe(true)
   })
 
   it('異常系: 掲載中の案件が上限に達している場合、DEMO_LIMIT になること', async () => {

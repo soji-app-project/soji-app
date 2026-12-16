@@ -32,7 +32,7 @@ export interface Mission {
   capacity: number
   // 現場の QR に埋め込む到着確認コード
   checkinCode: string
-  // 掲載した企業（見本の案件は null）
+  // 掲載した企業（どの企業のものでもない案件は null。見本の案件は見本の企業）
   companyId: string | null
   // 企業が募集を締め切った時刻（締め切っていなければ null）
   closedAt: number | null
@@ -204,14 +204,24 @@ export function transportPayYen(
   return Math.min(Math.max(0, Math.floor(claimedYen)), mission.transportYen)
 }
 
-export type MissionChangeError = 'ENDED' | 'CLOSED' | 'HAS_APPLICANTS'
+// 自動で補充する見本の案件の ID の先頭（企業が登録した案件の ID は UUID なので重ならない）
+export const SEEDED_MISSION_ID_PREFIX = 'demo-'
+
+export function isSeededMissionId(missionId: string): boolean {
+  return missionId.startsWith(SEEDED_MISSION_ID_PREFIX)
+}
+
+export type MissionChangeError = 'SEEDED_MISSION' | 'ENDED' | 'CLOSED' | 'HAS_APPLICANTS'
 
 // 企業が内容を変更できるか。応募した人がいる案件は、条件を後から変えられない
+// 自動で補充する見本の案件は、だれでも入れる見本の企業の持ち物なので、変更も締め切りもできない
+// （お試しの人が到着確認を試せる案件を、ほかの人が無くせないようにする）
 export function judgeMissionChange(
-  mission: Pick<Mission, 'startsAt' | 'closedAt'>,
+  mission: Pick<Mission, 'id' | 'startsAt' | 'closedAt'>,
   appliedCount: number,
   now: number,
 ): MissionChangeError | null {
+  if (isSeededMissionId(mission.id)) return 'SEEDED_MISSION'
   if (now >= mission.startsAt) return 'ENDED'
   if (mission.closedAt !== null) return 'CLOSED'
   if (appliedCount > 0) return 'HAS_APPLICANTS'
@@ -220,9 +230,10 @@ export function judgeMissionChange(
 
 // 企業が募集を締め切れるか（締め切っても、応募済みの人の予定はそのまま残る）
 export function judgeMissionClose(
-  mission: Pick<Mission, 'startsAt' | 'closedAt'>,
+  mission: Pick<Mission, 'id' | 'startsAt' | 'closedAt'>,
   now: number,
-): 'ENDED' | 'CLOSED' | null {
+): 'SEEDED_MISSION' | 'ENDED' | 'CLOSED' | null {
+  if (isSeededMissionId(mission.id)) return 'SEEDED_MISSION'
   if (now >= mission.startsAt) return 'ENDED'
   if (mission.closedAt !== null) return 'CLOSED'
   return null

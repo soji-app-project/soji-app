@@ -17,8 +17,10 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
   expect(soon).toBeTruthy()
   const applied = await page.request.post(`/api/missions/${soon?.id}/apply`, { data: {} })
   const { assignment } = assignmentResultSchema.parse(await applied.json())
+  // 見本の案件は見本の企業の持ち物なので、見本の企業として入って確かめる
+  expect((await page.request.post('/api/company/demo')).status()).toBe(200)
   const site = siteMissionListSchema.parse(
-    await (await page.request.get('/api/site/missions')).json(),
+    await (await page.request.get('/api/company/missions')).json(),
   )
   const code = site.missions.find((m) => m.id === soon?.id)?.checkinCode
   await page.request.post(`/api/assignments/${assignment.id}/check-in`, { data: { code } })
@@ -44,7 +46,7 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
   // ほかのテストのワーカーも並ぶので、自分のワーカーの行・カードに絞って確かめる
   const mine = page.getByRole('listitem').filter({ hasText: me.name })
 
-  await page.goto('/site')
+  await page.goto('/company')
   await expect(page.getByRole('heading', { name: '清掃の受付と確認' })).toBeVisible()
   await expect(mine.getByText('作業中です')).toBeVisible()
   await shot(page, '20-site-status')
@@ -99,7 +101,8 @@ test('退勤したワーカーを企業ページで確かめて承認できる',
 })
 
 test('企業ページに案件ごとの QR とコードが並ぶ', async ({ page }) => {
-  await page.goto('/site')
+  expect((await page.request.post('/api/company/demo')).status()).toBe(200)
+  await page.goto('/company')
   await page.getByRole('button', { name: '入口に貼る QR コード' }).click()
   await expect(page.getByRole('img', { name: /到着確認 QR コード/ }).first()).toBeVisible()
   await shot(page, '24-site-qr')

@@ -16,7 +16,7 @@ import { messageFor } from '../lib/messages'
 
 // 2 通りの開き方がある
 // - /company: ログインした企業が、自社の案件を見る
-// - /site?key=...: 運営が合言葉つきの URL で、見本の案件を見る
+// - /site?key=...: 運営が合言葉つきの URL で、どの企業のものでもない案件を見る
 const route = useRoute()
 const router = useRouter()
 const isCompany = route.name === 'company'

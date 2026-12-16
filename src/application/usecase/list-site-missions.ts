@@ -31,7 +31,7 @@ export interface SiteMission {
 }
 
 // 企業側: 掲載中の案件と、案件ごとのワーカーの状況
-// companyId にはログイン中の企業を渡す。null を渡すと、どの企業のものでもない見本の案件だけを返す
+// companyId にはログイン中の企業を渡す。null を渡すと、どの企業のものでもない案件だけを返す
 export class ListSiteMissions {
   constructor(
     private readonly missions: MissionRepository,

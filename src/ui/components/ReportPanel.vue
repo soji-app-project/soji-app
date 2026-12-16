@@ -148,6 +148,9 @@ async function sendReport(): Promise<void> {
           {{ photosLeft === 0 ? 'そろいました' : `あと ${photosLeft} 枚` }}
         </span>
       </h3>
+      <p v-if="mission.sharedDemo" class="report__note">
+        見本の案件です。写真はお試しの方の全員に見えます。
+      </p>
       <ul class="spots">
         <li v-for="(spot, index) in mission.photoSpots" :key="spot" class="spots__row">
           <p class="spots__name">{{ spot }}</p>

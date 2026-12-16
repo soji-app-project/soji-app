@@ -11,6 +11,8 @@ const props = defineProps<{
   arrivedAt?: number | null
   // 作業の開始時刻（到着が開始より前のとき、いつ始めるかを書くため）
   startsAt?: number | null
+  // 見本の企業の案件か（コードを見られる場所を案内する）
+  demo?: boolean
 }>()
 const emit = defineEmits<{ code: [code: string]; close: [] }>()
 
@@ -117,6 +119,13 @@ function submitManual(): void {
           <div v-if="cameraState === 'on'" class="scan__frame" aria-hidden="true" />
           <p v-else class="scan__msg">カメラを起動しています</p>
         </div>
+
+        <p v-if="demo" class="scan__demo">
+          見本の案件です。コードは
+          <a class="scan__link" href="/company" target="_blank" rel="noopener">企業管理画面</a>
+          （別のタブで開きます）に「見本の企業で管理画面に入る」から入り、「入口に貼る QR
+          コードを見る」を開くと、この案件のカードに出ます。
+        </p>
 
         <form class="scan__manual" @submit.prevent="submitManual">
           <label class="scan__label" for="scan-code">コードを手で入力する</label>
@@ -262,6 +271,19 @@ function submitManual(): void {
   background: var(--bg-inset);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+}
+
+.scan__demo {
+  margin: var(--space-3) 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-dim);
+}
+
+.scan__link {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 .scan__manual {

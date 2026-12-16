@@ -396,6 +396,7 @@ onMounted(async () => {
     :error="scanError"
     :arrived-at="arrivedAt"
     :starts-at="scanning?.mission.startsAt ?? null"
+    :demo="scanning?.mission.sharedDemo ?? false"
     @code="checkIn"
     @close="closeScanner"
   />

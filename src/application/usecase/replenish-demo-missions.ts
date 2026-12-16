@@ -1,6 +1,8 @@
-import type { Mission } from '@/domain/mission'
-import type { MissionRepository } from '@/domain/repositories'
+import { DEMO_COMPANY_ID } from '@/domain/company'
+import { isSeededMissionId, SEEDED_MISSION_ID_PREFIX, type Mission } from '@/domain/mission'
+import type { CompanyRepository, MissionRepository, VenueRepository } from '@/domain/repositories'
 import type { Clock, IdGenerator } from '../ports'
+import { ensureDemoCompany } from './company-account'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -56,6 +58,11 @@ const TEMPLATES: Template[] = [
   },
   {
     transport: { transportKind: 'capped', transportYen: 1000 },
+    report: {
+      checklist: ['ゴミを全フロアで回収した', '床にモップをかけた', '給湯室を拭き上げた'],
+      photoSpots: ['3 階の給湯室', '5 階の会議室の床'],
+    },
+    floorAreaM2: 450,
     companyName: 'クリーンワークス渋谷',
     siteName: 'オフィスビル 3〜5F',
     address: '東京都渋谷区道玄坂 1-2-3 渋谷ワークスビル 3 階',
@@ -73,6 +80,11 @@ const TEMPLATES: Template[] = [
     durationMs: 3 * HOUR,
   },
   {
+    report: {
+      checklist: ['3 部屋のリネンを交換した', '浴室とトイレを清掃した', '備品を補充した'],
+      photoSpots: ['各部屋のベッド', '浴室'],
+    },
+    floorAreaM2: 90,
     companyName: 'ステイ浅草リバーサイド',
     siteName: '民泊 3 部屋',
     address: '東京都台東区花川戸 1-4-1 リバーサイド浅草 2 階',
@@ -108,6 +120,11 @@ const TEMPLATES: Template[] = [
     durationMs: 5 * HOUR,
   },
   {
+    report: {
+      checklist: ['待合と廊下の床を清掃した', 'トイレを清掃して消毒した'],
+      photoSpots: ['トイレの洗面台'],
+    },
+    floorAreaM2: 180,
     companyName: '池袋メディカルモール',
     siteName: 'クリニック共用部',
     address: '東京都豊島区東池袋 1-5-6 池袋メディカルモール 4 階',
@@ -143,43 +160,62 @@ const TEMPLATES: Template[] = [
   },
 ]
 
-// デモ用: 応募できる案件が少なくなったら、今の時刻を基準に新しい案件を足す
+// 自動で補充した案件の ID（demo-<区切り>-<種類の番号>）から、種類の番号を取り出す
+function kindOf(missionId: string): number {
+  return Number(missionId.slice(missionId.lastIndexOf('-') + 1))
+}
+
+// デモ用: 見本の案件を、見本の企業の持ち物として補充する
+// （見本の企業の管理画面から、到着確認コード・応募した人・連絡・承認までを続けて試せるようにする）
+// 見本の案件は種類ごとに、これから始まるものを常に 1 件ずつ置く
+// すぐ始まる種類（先頭）は始まるたびに次が足されるので、到着確認をいつでも試せる
+// 数えるのは自動で補充した案件だけ（入った人が登録した案件では、補充を止められない）
 export class ReplenishDemoMissions {
   constructor(
     private readonly missions: MissionRepository,
+    private readonly companies: CompanyRepository,
+    private readonly venues: VenueRepository,
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
   ) {}
 
   async execute(): Promise<number> {
     const now = this.clock.now()
-    const upcoming = (await this.missions.listNotEnded(now)).filter((m) => m.startsAt > now)
-    // 1 時間以内に始まる案件を常に 1 件は置く（到着確認をすぐ試せるようにするため）
-    const hasSoon = upcoming.some((m) => m.startsAt - now <= HOUR)
-    if (hasSoon) return 0
-    // 1 件も無ければ全部、そうでなければすぐ始まる 1 件だけを足す
-    const templates = upcoming.length === 0 ? TEMPLATES : TEMPLATES.slice(0, 1)
+    const upcoming = new Set(
+      (await this.missions.listNotEnded(now))
+        .filter(
+          (m) => m.companyId === DEMO_COMPANY_ID && isSeededMissionId(m.id) && m.startsAt > now,
+        )
+        .map((m) => kindOf(m.id)),
+    )
     // 同時に来たリクエストが同じ案件を二重に作らないよう、ID は時刻の区切りから決める
     // （区切りは「すぐ始まる案件」の開始までの時間と同じ長さなので、開始後は次の区切りの ID になる）
     const slot = Math.floor(now / SLOT_MS)
-    const created = templates.map(
-      ({ startsInMs, durationMs, transport, report, floorAreaM2, ...rest }, index): Mission => ({
-        ...rest,
-        transportKind: transport?.transportKind ?? 'none',
-        transportYen: transport?.transportYen ?? 0,
-        checklist: report?.checklist ?? [],
-        photoSpots: report?.photoSpots ?? [],
-        floorAreaM2: floorAreaM2 ?? null,
-        id: `demo-${slot}-${index}`,
-        startsAt: now + startsInMs,
-        endsAt: now + startsInMs + durationMs,
-        // 到着確認コードは推測できない値にする
-        checkinCode: this.ids.next().replace(/-/g, '').slice(0, 6).toUpperCase(),
-        companyId: null,
-        closedAt: null,
-        revision: 0,
-      }),
+    const created = TEMPLATES.flatMap(
+      ({ startsInMs, durationMs, transport, report, floorAreaM2, ...rest }, index): Mission[] =>
+        upcoming.has(index)
+          ? []
+          : [
+              {
+                ...rest,
+                transportKind: transport?.transportKind ?? 'none',
+                transportYen: transport?.transportYen ?? 0,
+                checklist: report?.checklist ?? [],
+                photoSpots: report?.photoSpots ?? [],
+                floorAreaM2: floorAreaM2 ?? null,
+                id: `${SEEDED_MISSION_ID_PREFIX}${slot}-${index}`,
+                startsAt: now + startsInMs,
+                endsAt: now + startsInMs + durationMs,
+                // 到着確認コードは推測できない値にする
+                checkinCode: this.ids.next().replace(/-/g, '').slice(0, 6).toUpperCase(),
+                companyId: DEMO_COMPANY_ID,
+                closedAt: null,
+                revision: 0,
+              },
+            ],
     )
+    if (created.length === 0) return 0
+    await ensureDemoCompany(this.companies, this.venues, now)
     await this.missions.addMissing(created)
     return created.length
   }
